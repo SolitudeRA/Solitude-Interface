@@ -1,24 +1,10 @@
 ---
-import { initializeSiteData } from '@api/ghost/settings';
-import BaseLayout from '@layouts/base/BaseLayout.astro';
-import SiteNavbar from '@components/layout/navbar/SiteNavbar.astro';
-import SiteDock from '@components/layout/dock/SiteDock.astro';
-import PageHero from '@components/layout/PageHero.astro';
-import PageStage from '@components/layout/PageStage.astro';
+import ContentPageLayout from '@layouts/ContentPageLayout.astro';
 import AboutContent from '@components/pages/about/AboutContent.astro';
-import {
-    LOCALES,
-    type Locale,
-    isLocale,
-    LOCALE_HTML_LANG,
-    generateAlternateLinks,
-} from '@lib/i18n';
-import { env } from '@api/config/env';
+import { LOCALES, isLocale } from '@lib/i18n';
 
-export async function getStaticPaths() {
-    return LOCALES.map((lang) => ({
-        params: { lang },
-    }));
+export function getStaticPaths() {
+    return LOCALES.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;
@@ -27,12 +13,7 @@ if (!isLocale(lang)) {
     return Astro.redirect('/zh/about');
 }
 
-const locale = lang as Locale;
-const htmlLang = LOCALE_HTML_LANG[locale];
-
-const { siteTitle, siteDescription, logoUrl, coverImageUrl } = await initializeSiteData();
-
-// 多语言文本
+const locale = lang;
 const i18n = {
     zh: {
         title: 'About Me',
@@ -49,64 +30,35 @@ const i18n = {
 };
 
 const t = i18n[locale];
-
-// 生成 hreflang 链接
-const alternateLinks = generateAlternateLinks(env.site.url, '/about', LOCALES);
-const canonicalUrl = `${env.site.url}/${locale}/about`;
 ---
 
-<BaseLayout
-    siteTitle={siteTitle}
-    pageTitle={t.title}
-    coverImageUrl={coverImageUrl}
-    lang={htmlLang}
+<ContentPageLayout
     locale={locale}
-    fontProfile="system"
-    canonicalUrl={canonicalUrl}
-    alternateLinks={alternateLinks}
+    page="about"
+    hero={{ title: t.title, variant: 'profile', badgeText: 'SolitudeRA', facts: t.heroFacts }}
 >
-    <SiteNavbar
-        logoUrl={logoUrl}
-        siteTitle={siteTitle}
-        siteSubTitle={siteDescription}
-        homeUrl={`/${locale}`}
-        isFixed={true}
-    />
+    <svg
+        slot="badge-icon"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    >
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+    </svg>
 
-    <PageStage variant="content" transitionKey="about">
-        <PageHero
-            variant="profile"
-            title={t.title}
-            backgroundImage={coverImageUrl?.toString()}
-            badgeText="SolitudeRA"
-            badgeIcon={true}
-            facts={t.heroFacts}
+    <div class="about-page min-h-screen">
+        <div
+            class="about-content-wrapper 3xl:max-w-[88rem] mx-auto max-w-5xl px-5 sm:px-8 lg:px-12"
         >
-            <svg
-                slot="badge-icon"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-            >
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-        </PageHero>
-
-        <div class="about-page min-h-screen">
-            <div
-                class="about-content-wrapper 3xl:max-w-[88rem] mx-auto max-w-5xl px-5 sm:px-8 lg:px-12"
-            >
-                <AboutContent locale={locale} />
-            </div>
+            <AboutContent locale={locale} />
         </div>
-    </PageStage>
-    <SiteDock isFixed={true} layout="home" lang={locale} />
-</BaseLayout>
+    </div>
+</ContentPageLayout>
 
 <style>
     .about-page {

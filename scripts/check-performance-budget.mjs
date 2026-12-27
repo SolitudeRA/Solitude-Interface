@@ -4,7 +4,10 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const KIB = 1024;
-const DIST_DIRECTORY = resolve(process.cwd(), 'dist');
+const DIST_DIRECTORY = resolve(
+    process.cwd(),
+    process.argv.includes('--isolated') ? 'build/fixture' : 'dist'
+);
 
 // Remote executable resources cannot be included in the local byte graph. Keep
 // the exceptions deliberately path-specific so a new CDN or third-party asset
@@ -378,9 +381,8 @@ function collectStylesheetGraph(entrypoints, externalResources = new Set()) {
 
 function collectEagerFixedImageSources(html, htmlPath) {
     // A static artifact cannot know which srcset candidate a viewport chooses or
-    // when a data-progressive-src upgrade runs. Measure only eager/default local
-    // img[src] values outside <picture>/<noscript>; this is an exact raw-file
-    // footprint for fixed sources, not a claim about total runtime image bytes.
+    // when deferred stages run. Count the fixed sources that open with the default
+    // view, including gallery previews that stay dormant on a direct list visit.
     const fixedSourceHtml = html
         .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
         .replace(/<picture\b[^>]*>[\s\S]*?<\/picture>/gi, '');
@@ -390,7 +392,11 @@ function collectEagerFixedImageSources(html, htmlPath) {
         const attributes = parseAttributes(match[1]);
         const source = attributes.get('src');
         if (!source || attributes.has('srcset')) continue;
-        if (attributes.get('loading')?.toLowerCase() === 'lazy') continue;
+        if (
+            attributes.get('loading')?.toLowerCase() === 'lazy' &&
+            !attributes.has('data-progressive-low')
+        )
+            continue;
 
         const image = resolveAsset(source, htmlPath);
         if (!image) continue;
@@ -427,6 +433,39 @@ function formatKib(bytes) {
 function formatMeasurement(value, limit, fileCount) {
     const count = fileCount === undefined ? '' : `, ${fileCount} files`;
     return `${formatKib(value)} / ${limit.toFixed(1)} KiB${count}`;
+}
+
+function checkDockAvatars() {
+    const htmlPath = join(DIST_DIRECTORY, 'zh', 'index.html');
+    const html = readFileSync(htmlPath, 'utf8');
+    const avatars = Array.from(html.matchAll(/<img\b([^>]*)>/gi), (match) =>
+        parseAttributes(match[1])
+    ).filter((attributes) => attributes.has('data-dock-avatar'));
+    assert.equal(avatars.length, 2, 'Both Dock layouts must use responsive avatars');
+    const sources = new Set();
+    for (const avatar of avatars) {
+        assert.ok(avatar.get('sizes') && avatar.get('srcset'), 'Missing avatar sizes or srcset');
+        const candidates = avatar
+            .get('srcset')
+            .split(',')
+            .map((part) => part.trim().split(/\s+/));
+        assert.ok(
+            candidates.some(([src]) => src === avatar.get('src')),
+            'Avatar fallback must reuse a candidate'
+        );
+        for (const [src, descriptor] of candidates) {
+            assert.ok(
+                /^\d+w$/.test(descriptor) && Number.parseInt(descriptor, 10) <= 240,
+                'Avatar must not exceed 240px'
+            );
+            const image = resolveAsset(src, htmlPath);
+            assert.ok(image && image.endsWith('.webp'), 'Expected a local WebP avatar');
+            sources.add(image);
+        }
+    }
+    const largest = Math.max(...Array.from(sources, (source) => statSync(source).size));
+    assert.ok(largest <= 12 * KIB, 'Largest avatar exceeds 12 KiB');
+    process.stdout.write('Dock avatar, largest candidate ' + formatKib(largest) + ' / 12 KiB\n');
 }
 
 function measureRoute(route) {
@@ -537,7 +576,7 @@ function printReport(results) {
             )}\n`
         );
         process.stdout.write(
-            `  Eager images ${formatMeasurement(
+            `  Initial images ${formatMeasurement(
                 result.sizes.eagerImages,
                 result.limits.eagerImages,
                 result.files.eagerImages
@@ -552,7 +591,7 @@ function printReport(results) {
     }
 
     process.stdout.write(
-        '\nImage boundary: raw eager/default local img[src] files outside picture/srcset; runtime progressive upgrades and viewport-selected candidates require browser measurement.\n'
+        '\nImage boundary: fixed local img[src] files for the default view, including low previews, outside picture/srcset; runtime progressive upgrades and viewport-selected candidates require browser measurement.\n'
     );
     process.stdout.write(
         'External boundary: static script/link tags, module imports, and CSS @import are enforced; runtime-created resources require browser measurement.\n'
@@ -632,7 +671,7 @@ if (process.argv.includes('--self-test')) {
         fail(error instanceof Error ? error.message : String(error));
     }
 } else if (!existsSync(DIST_DIRECTORY)) {
-    fail(`dist directory does not exist at ${DIST_DIRECTORY}; run pnpm build first.`);
+    fail(`Missing output directory ${DIST_DIRECTORY}. Build the selected target first.`);
 } else {
     try {
         runSelfTests({ report: false });
@@ -642,6 +681,7 @@ if (process.argv.includes('--self-test')) {
 
         printReport(results);
         printDirectPathReport(directPathResults);
+        checkDockAvatars();
 
         for (const result of results) {
             if (result.hasWebFont !== result.expectsWebFont) {

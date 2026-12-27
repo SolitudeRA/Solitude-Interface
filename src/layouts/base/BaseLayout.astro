@@ -3,6 +3,8 @@ import '@styles/index.css';
 import notoSansScStylesheet from '@fontsource-variable/noto-sans-sc/index.css?url';
 import notoSansJpStylesheet from '@fontsource-variable/noto-sans-jp/index.css?url';
 import notoSansStylesheet from '@fontsource-variable/noto-sans/index.css?url';
+import notoSansScLatin from '@fontsource-variable/noto-sans-sc/files/noto-sans-sc-latin-wght-normal.woff2?url';
+import notoSansJpLatin from '@fontsource-variable/noto-sans-jp/files/noto-sans-jp-latin-wght-normal.woff2?url';
 import GoogleAnalytics from '@components/utils/GoogleAnalytics.astro';
 import ResponsiveImage from '@components/common/ResponsiveImage.astro';
 import { ClientRouter } from 'astro:transitions';
@@ -36,12 +38,12 @@ const {
 } = Astro.props;
 
 const documentTitle = pageTitle ? `${pageTitle} · ${siteTitle}` : siteTitle;
-const fontStylesheet =
+const font =
     fontProfile === 'noto'
         ? {
-              zh: notoSansScStylesheet,
-              ja: notoSansJpStylesheet,
-              en: notoSansStylesheet,
+              zh: { stylesheet: notoSansScStylesheet, latin: notoSansScLatin },
+              ja: { stylesheet: notoSansJpStylesheet, latin: notoSansJpLatin },
+              en: { stylesheet: notoSansStylesheet, latin: null },
           }[locale]
         : undefined;
 const skipToContentLabel = {
@@ -72,11 +74,6 @@ const imageOrigin = (() => {
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         {imageOrigin && <link rel="preconnect" href={imageOrigin} crossorigin="anonymous" />}
-        {
-            fontStylesheet && (
-                <link rel="stylesheet" href={fontStylesheet} data-solitude-font={locale} />
-            )
-        }
         <meta name="generator" content={Astro.generator} />
 
         <!-- Security Headers -->
@@ -236,6 +233,26 @@ const imageOrigin = (() => {
                 });
             })();
         </script>
+        {
+            /* Resolve the theme without waiting on Noto. Only preload the shared Latin
+            face. CJK ranges are still selected by the browser from the original CSS. */
+        }
+        {
+            font && (
+                <>
+                    <link rel="stylesheet" href={font.stylesheet} data-solitude-font={locale} />
+                    {font.latin && (
+                        <link
+                            rel="preload"
+                            as="font"
+                            href={font.latin}
+                            type="font/woff2"
+                            crossorigin="anonymous"
+                        />
+                    )}
+                </>
+            )
+        }
         <ClientRouter fallback="animate" />
     </head>
     <body>

@@ -4,10 +4,7 @@ import {
     type PostIdentitySource,
     DEFAULT_LOCALE,
     LOCALE_HTML_LANG,
-    extractI18nKey,
-    extractI18nKeyFromPost,
-    extractLocaleFromPost,
-    extractLocaleFromTags,
+    resolvePostIdentity,
 } from './i18nCore';
 
 /**
@@ -35,13 +32,7 @@ export function buildPostPath(locale: Locale, key: string): string {
  * 缺少 i18n 分组标签时回退到旧的 /posts/:id 路由，保留兼容性。
  */
 export function buildPostPathFromTags(postId: string, tags: PostTag[] | undefined): string {
-    const i18nKey = extractI18nKey(tags);
-    if (!i18nKey) {
-        return `/posts/${postId}`;
-    }
-
-    const locale = extractLocaleFromTags(tags) ?? DEFAULT_LOCALE;
-    return buildPostPath(locale, i18nKey);
+    return buildPostPathFromPost(tags ? { id: postId, tags } : { id: postId });
 }
 
 /**
@@ -49,13 +40,8 @@ export function buildPostPathFromTags(postId: string, tags: PostTag[] | undefine
  * 新格式优先从 slug 读取跨语言文章 key，旧 #i18n-* tag 作为 fallback。
  */
 export function buildPostPathFromPost(post: { id: string } & PostIdentitySource): string {
-    const i18nKey = extractI18nKeyFromPost(post);
-    if (!i18nKey) {
-        return `/posts/${post.id}`;
-    }
-
-    const locale = extractLocaleFromPost(post) ?? DEFAULT_LOCALE;
-    return buildPostPath(locale, i18nKey);
+    const { i18nKey, locale } = resolvePostIdentity(post);
+    return i18nKey && locale ? buildPostPath(locale, i18nKey) : `/posts/${post.id}`;
 }
 
 /**

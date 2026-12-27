@@ -1,3 +1,4 @@
+import { compareChapters, resolveSeries } from './postSeries';
 import { paginate, parseBrowseParams, type BrowsePost, type Facets } from './postBrowse';
 
 export interface PostArchiveItem extends BrowsePost {
@@ -115,8 +116,7 @@ export function getArchiveCategoryLabel(post: PostArchiveItem): string {
 }
 
 export function getArchiveSeriesLabel(post: PostArchiveItem): string | null {
-    if (isVisible(post.post_series_label)) return post.post_series_label.trim();
-    return isVisible(post.post_series) ? post.post_series.trim() : null;
+    return resolveSeries(post)?.label ?? null;
 }
 
 function parsePositivePage(value: string | null): number {
@@ -224,13 +224,10 @@ export function groupArchivePostsBySeries(
 ): ArchiveGroup[] {
     const groups = new Map<string, ArchiveGroup>();
     posts.forEach((post) => {
-        const label = getArchiveSeriesLabel(post);
-        const isStandalone = label === null;
-        const key = isStandalone
-            ? '__standalone__'
-            : isVisible(post.post_series_slug)
-              ? post.post_series_slug.trim()
-              : label;
+        const series = resolveSeries(post);
+        const label = series?.label;
+        const isStandalone = !series;
+        const key = series?.key ?? '__standalone__';
         const seriesMetadata = metadata[key];
         const group = groups.get(key) ?? {
             key,
@@ -246,22 +243,11 @@ export function groupArchivePostsBySeries(
     });
 
     groups.forEach((group) => {
-        group.posts.sort((left, right) => {
-            const leftNumber = Number.parseInt(
-                left.post_series_number?.match(/\d+/)?.[0] ?? '',
-                10
-            );
-            const rightNumber = Number.parseInt(
-                right.post_series_number?.match(/\d+/)?.[0] ?? '',
-                10
-            );
-            if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
-                return leftNumber - rightNumber;
-            }
-            if (Number.isFinite(leftNumber)) return -1;
-            if (Number.isFinite(rightNumber)) return 1;
-            return right.published_at.localeCompare(left.published_at);
-        });
+        group.posts.sort(
+            group.isStandalone
+                ? (left, right) => right.published_at.localeCompare(left.published_at)
+                : compareChapters
+        );
     });
 
     return [...groups.values()].sort((left, right) => {

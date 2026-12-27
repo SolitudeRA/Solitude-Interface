@@ -41,12 +41,15 @@ const { isFixed = false, readerMode = false } = Astro.props;
 </style>
 
 <script>
+    import { bindDockMenus } from './dockMenus';
+
     const dockWindow = window as Window & {
         __solitudeDockLayoutGuard?: boolean;
     };
 
     if (!dockWindow.__solitudeDockLayoutGuard) {
         dockWindow.__solitudeDockLayoutGuard = true;
+        const menus = bindDockMenus();
 
         const COLLAPSED_CLASS = 'dock--social-collapsed';
         const MEASURING_CLASS = 'dock--measuring-social';
@@ -93,6 +96,7 @@ const { isFixed = false, readerMode = false } = Astro.props;
             document
                 .querySelectorAll<HTMLElement>('[data-dock-root]')
                 .forEach((root) => measureDockRoot(root));
+            menus.afterLayout();
         };
 
         const scheduleDockLayout = () => {

@@ -92,47 +92,78 @@ src/
 
 ## Commands
 
-| Command                 | Action                                            |
-| :---------------------- | :------------------------------------------------ |
-| `pnpm install`          | Install dependencies                              |
-| `pnpm dev`              | Start local dev server at `localhost:4321`        |
-| `pnpm build`            | Build production site to `./dist/`                |
-| `pnpm build:fixture`    | Build deterministic local CI content to `./dist/` |
-| `pnpm preview`          | Preview build locally before deploying            |
-| `pnpm astro sync`       | Generate Astro type definitions                   |
-| `pnpm astro check`      | Typecheck and validate Astro project              |
-| `pnpm format`           | Format code with Prettier (writes changes)        |
-| `pnpm format:check`     | Check formatting with Prettier (no changes)       |
-| `pnpm test`             | Run unit tests in watch mode                      |
-| `pnpm test:run`         | Run the unit suite once (CI-friendly)             |
-| `pnpm test:unit`        | Run unit tests once (alias of `test:run`)         |
-| `pnpm test:integration` | Run integration tests (real API calls)            |
-| `pnpm test:coverage`    | Run unit tests with coverage report               |
-| `pnpm test:ui`          | Open Vitest UI for interactive testing            |
+| Command                         | Action                                           |
+| :------------------------------ | :----------------------------------------------- |
+| `pnpm install`                  | Install dependencies                             |
+| `pnpm dev`                      | Start local dev server at `localhost:4321`       |
+| `pnpm build`                    | Build production site to `./dist/`               |
+| `pnpm build:fixture --isolated` | Build local CI content in `build/fixture/`       |
+| `pnpm perf:budget --isolated`   | Check compressed assets and image budgets        |
+| `pnpm perf:browser`             | Sample cold mobile loads of the isolated fixture |
+| `pnpm preview`                  | Preview build locally before deploying           |
+| `pnpm astro sync`               | Generate Astro type definitions                  |
+| `pnpm astro check`              | Typecheck and validate Astro project             |
+| `pnpm format`                   | Format code with Prettier (writes changes)       |
+| `pnpm format:check`             | Check formatting with Prettier (no changes)      |
+| `pnpm test`                     | Run unit tests in watch mode                     |
+| `pnpm test:run`                 | Run the unit suite once (CI-friendly)            |
+| `pnpm test:unit`                | Run unit tests once (alias of `test:run`)        |
+| `pnpm test:integration`         | Run integration tests (real API calls)           |
+| `pnpm test:coverage`            | Run unit tests with coverage report              |
+| `pnpm test:browser`             | Run Chromium against the isolated fixture        |
+| `pnpm test:ui`                  | Open Vitest UI for interactive testing           |
 
-CI builds against the local Ghost fixture in `scripts/fixtures/ghost.mjs`, then runs
-`pnpm perf:budget` with the same limits as a production build. Run
+For an isolated check using the local Ghost fixture in `scripts/fixtures/ghost.mjs`, run
+
+```sh
+pnpm build:fixture --isolated
+pnpm perf:budget --isolated
+```
+
+Both commands use `build/fixture/` and preserve `dist/`. The same size limits apply to both directories. Run
 `node scripts/build-fixture.mjs --check` to smoke-test its HTTP API and images without building.
-The fixture includes 12 translation groups in three languages, a legacy article, paginated
-responses, long articles with highlighted code and tables, and deterministic local PNGs.
-The wrapper checks generated article routes and closes its temporary loopback server on exit.
-It overrides Ghost credentials and Cloudflare Access headers; no live CMS credentials are needed.
+The fixture has 37 records in four API pages, including 12 translation groups, one missing
+translation, an older duplicate, slug-only and group-only metadata, and a standalone legacy post.
+The build checks canonical links, language fallbacks, series neighbors, old redirects, feeds,
+font preloads and image candidates. It closes the temporary loopback server on exit.
+It supplies local Ghost credentials and clears Cloudflare Access headers.
 The image-loading demo also receives a local image through `SOLITUDE_FIXTURE_IMAGE_URL`, so its
 usual sample image does not introduce an external build request.
 
-Like `pnpm build`, the fixture build replaces `dist/`. Fixture output is for CI inspection,
-not deployment. Its synthetic content makes bundle regressions repeatable; production content
-and real image transfer still require a production build and browser acceptance. Run
-`pnpm build` again before deployment or production-preview measurements.
+Without `--isolated`, the fixture build replaces `dist/`. Never deploy synthetic content.
+Use `pnpm build` with production settings for release builds and real image transfer measurements.
 
 ---
 
 ## Testing
 
-This project includes two types of tests:
+### Offline browser checks
 
-- **Unit Tests**: Fast tests using mock data, no external dependencies
-- **Integration Tests**: Tests using real Ghost API to verify actual behavior
+After building the isolated fixture, install headless Chromium once and run the smoke suite.
+
+```sh
+pnpm exec playwright-core install --only-shell chromium
+pnpm test:browser
+pnpm perf:browser
+```
+
+Set `CHROMIUM_PATH` to use an existing compatible executable. Linux CI also installs browser
+system dependencies with `--with-deps`. The smoke suite checks keyboard and pointer navigation,
+history, visible panels, search, pagination, retry, reader controls, theme and localized pages.
+It substitutes the external Steam artwork with an offline placeholder. CI runs the smoke suite
+after the static budget checks.
+
+The optional profiler records three fresh Chromium contexts per route on a throttled mobile
+viewport. It saves timings and encoded resource sizes in `build/fixture-profile.json`.
+Compare medians across equivalent runs. On a list, use `firstRow` (DOM insertion) and
+`rendered` (the application event) alongside LCP. Background prefetches count toward bytes.
+These timings depend on the machine and stay out of the CI pass criteria.
+See the [phased plan and results](optimization-refactor-plan.md) for the measurement window.
+
+### Other tests
+
+- Unit tests use mock data and run without external services.
+- Integration tests require a separately configured Ghost API.
 
 ### Quick Start
 
@@ -154,7 +185,6 @@ pnpm test:run
 
 | Feature          | Unit Tests        | Integration Tests            |
 | ---------------- | ----------------- | ---------------------------- |
-| **Speed**        | Fast (< 1s)       | Slower (10-30s)              |
 | **Dependencies** | None              | Requires .env + network      |
 | **API Calls**    | Mocked            | Real Ghost API               |
 | **Use Case**     | Daily development | Scheduled / on-demand checks |

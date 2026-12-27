@@ -17,9 +17,14 @@ const titles = {
 
 function articleHtml(locale, index) {
     const sections = index === 0 ? 28 : 3;
-    return Array.from({ length: sections }, (_, section) => {
-        const sample = (index + 1) * 137 + section * 29;
-        return `<h2>${titles[locale]} ${section + 1}</h2>
+    const inlineCode =
+        index === 9
+            ? '<p><code>an_unbroken_inline_identifier_that_exceeds_the_mobile_reading_width</code></p>'
+            : '';
+    return (
+        Array.from({ length: sections }, (_, section) => {
+            const sample = (index + 1) * 137 + section * 29;
+            return `<h2>${titles[locale]} ${section + 1}</h2>
 <p>Fixture ${sample}: ${titles[locale]}. The initial document, progressive images, archive filters,
 navigation state and code highlighting share a finite rendering budget. Measure cold navigation,
 horizontal scrolling and a return from article detail independently.</p>
@@ -33,7 +38,8 @@ keyboard focus, reduced motion, network failure and translated titles in the acc
 <table><thead><tr><th>Stage</th><th>Sample</th></tr></thead><tbody>
 <tr><td>Preview</td><td>${sample}</td></tr><tr><td>Decoded</td><td>${sample + 31}</td></tr>
 </tbody></table>`;
-    }).join('\n');
+        }).join('\n') + inlineCode
+    );
 }
 
 function createPosts(origin) {
@@ -49,8 +55,10 @@ function createPosts(origin) {
                 primary_tag: category,
                 tags: [
                     category,
-                    tag(`hash-lang-${locale}`),
-                    tag(`hash-i18n-${key}`),
+                    // The last translation group must still resolve when only the slug identifies it.
+                    ...(index === FIXTURE_GROUPS.length - 1
+                        ? []
+                        : [tag(`hash-lang-${locale}`), tag(`hash-i18n-${key}`)]),
                     tag(`type-${['article', 'gallery', 'music', 'video'][index % 4]}`),
                     tag('series-fixture'),
                     tag(`topic-${index % 3}`),
@@ -62,6 +70,19 @@ function createPosts(origin) {
             };
         })
     );
+    // Keep the sample size stable, with one missing translation and one stale duplicate.
+    const missing = posts.findIndex((post) => post.id === 'fixture-ja-10');
+    const current = posts.find((post) => post.id === 'fixture-en-10');
+    posts[missing] = {
+        ...current,
+        id: 'fixture-duplicate',
+        title: 'Outdated duplicate',
+        published_at: '2024-01-01T08:00:00.000Z',
+    };
+    const unmarked = posts.find((post) => post.id === 'fixture-zh-11');
+    unmarked.slug = 'unmarked-language';
+    unmarked.tags = unmarked.tags.filter((entry) => !entry.slug.startsWith('hash-lang-'));
+
     posts.push({
         ...posts[0],
         id: LEGACY_POST_ID,
@@ -98,6 +119,7 @@ async function createImages() {
 /** A deliberately small, strict subset of the Ghost endpoints used by this build. */
 export async function startGhostFixture() {
     const images = await createImages();
+    const postRequests = [];
     let origin;
     let posts;
     const server = createServer((request, response) => {
@@ -154,6 +176,7 @@ export async function startGhostFixture() {
                 Math.max(1, Number(url.searchParams.get('limit')) || PAGE_SIZE)
             );
             const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+            postRequests.push({ page, filter });
             const pages = Math.ceil(filtered.length / limit);
             return send(200, {
                 posts: filtered.slice((page - 1) * limit, page * limit),
@@ -180,6 +203,7 @@ export async function startGhostFixture() {
     return {
         origin,
         posts,
+        postRequests,
         close: () =>
             new Promise((resolve, reject) => {
                 server.close((error) => (error ? reject(error) : resolve()));
@@ -208,8 +232,8 @@ export async function checkGhostFixture(fixture) {
     assert.equal(new Set(allPosts.map((post) => post.id)).size, allPosts.length);
     for (const locale of FIXTURE_LOCALES) {
         assert.equal(
-            allPosts.filter((post) => post.slug.startsWith(`${locale}-`)).length,
-            FIXTURE_GROUPS.length
+            allPosts.filter((post) => post.id.startsWith(`fixture-${locale}-`)).length,
+            FIXTURE_GROUPS.length - (locale === 'ja' ? 1 : 0)
         );
     }
     assert.ok(allPosts.some((post) => post.id === LEGACY_POST_ID));

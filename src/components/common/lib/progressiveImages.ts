@@ -403,7 +403,9 @@ export const createProgressiveImageController = (): ProgressiveImageController =
                 );
             });
         standardFrames.forEach((frame) => {
-            if (frame.dataset.progressivePriority === 'true' || !observer) {
+            const priority =
+                frame.dataset.progressivePriority === 'true' && !frame.closest('[hidden]');
+            if (priority || !observer) {
                 void startStandard(frame, criticalBatch);
             } else {
                 observer.observe(

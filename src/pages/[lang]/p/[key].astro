@@ -3,8 +3,9 @@ import {
     listAllGroupKeys,
     getPostWithFallback,
     getVariantsByGroup,
-    listAllPosts,
+    getSeriesPosition,
 } from '@api/ghost/posts';
+import type { Post } from '@api/ghost/types';
 import { initializeSiteData } from '@api/ghost/settings';
 import BaseLayout from '@layouts/base/BaseLayout.astro';
 import SiteNavbar from '@components/layout/navbar/SiteNavbar.astro';
@@ -20,9 +21,6 @@ import {
     LOCALE_HTML_LANG,
     generateAlternateLinks,
     getFallbackMessage,
-    extractLocaleFromPost,
-    extractI18nKeyFromPost,
-    buildPostPath,
 } from '@lib/i18n';
 import { env } from '@api/config/env';
 
@@ -63,61 +61,16 @@ if (!post) {
 const variants = await getVariantsByGroup(key);
 const availableLocales = LOCALES.filter((l) => variants[l] !== null);
 
-const allPosts = await listAllPosts();
-
-function getVisibleSeriesName(value: string | null | undefined): string | null {
-    const normalized = value?.trim();
-
-    if (!normalized || normalized.toLowerCase() === 'default') {
-        return null;
-    }
-
-    return normalized;
+const series = await getSeriesPosition(post.id);
+function toSeriesNavItem(candidate: Post | null) {
+    return (
+        candidate && {
+            title: candidate.title,
+            href: candidate.url.pathname,
+            published_at: candidate.published_at,
+        }
+    );
 }
-
-function inferSeriesNameFromTitle(title: string): string | null {
-    const normalized = title.trim().replace(/\s+/g, ' ');
-    const match = normalized.match(/^(.+?)\s*[#＃]\s*\d+\b/);
-    const inferred = match?.[1]?.trim();
-
-    return inferred && inferred.length >= 4 ? inferred : null;
-}
-
-function getSeriesName(candidate: { post_series: string; title: string }): string | null {
-    return getVisibleSeriesName(candidate.post_series) ?? inferSeriesNameFromTitle(candidate.title);
-}
-
-const currentSeriesName = getSeriesName(post);
-const seriesPosts = currentSeriesName
-    ? allPosts
-          .filter(
-              (candidate) =>
-                  getSeriesName(candidate) === currentSeriesName &&
-                  extractLocaleFromPost(candidate) === displayedLocale &&
-                  extractI18nKeyFromPost(candidate)
-          )
-          .sort((a, b) => new Date(a.published_at).getTime() - new Date(b.published_at).getTime())
-    : [];
-const currentSeriesIndex = seriesPosts.findIndex((candidate) => candidate.id === post.id);
-const previousSeriesPost =
-    currentSeriesIndex > 0 ? (seriesPosts[currentSeriesIndex - 1] ?? null) : null;
-const nextSeriesPost =
-    currentSeriesIndex >= 0 ? (seriesPosts[currentSeriesIndex + 1] ?? null) : null;
-
-function toSeriesNavItem(candidate: (typeof seriesPosts)[number] | null) {
-    if (!candidate) return null;
-
-    const groupKey = extractI18nKeyFromPost(candidate);
-
-    return {
-        title: candidate.title,
-        href: groupKey ? buildPostPath(displayedLocale, groupKey) : candidate.url.pathname,
-        published_at: candidate.published_at,
-    };
-}
-
-const previousSeriesNavItem = toSeriesNavItem(previousSeriesPost);
-const nextSeriesNavItem = toSeriesNavItem(nextSeriesPost);
 
 // 生成 SEO 链接
 const alternateLinks = generateAlternateLinks(env.site.url, `/p/${key}`, availableLocales);
@@ -168,14 +121,18 @@ const fallbackMessage = isFallback ? getFallbackMessage(locale, displayedLocale)
             locale={displayedLocale}
         />
 
-        <PostSeriesNavigation
-            seriesName={currentSeriesName ?? post.post_series}
-            currentIndex={Math.max(currentSeriesIndex, 0)}
-            total={seriesPosts.length}
-            locale={displayedLocale}
-            previousPost={previousSeriesNavItem}
-            nextPost={nextSeriesNavItem}
-        />
+        {
+            series && (
+                <PostSeriesNavigation
+                    seriesName={series.name}
+                    currentIndex={series.index}
+                    total={series.total}
+                    locale={displayedLocale}
+                    previousPost={toSeriesNavItem(series.previous)}
+                    nextPost={toSeriesNavItem(series.next)}
+                />
+            )
+        }
     </PageStage>
 
     <SiteDock isFixed={true} layout="home" lang={locale} readerMode={true} />

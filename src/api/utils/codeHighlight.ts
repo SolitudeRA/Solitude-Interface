@@ -69,7 +69,7 @@ const SUPPORTED_LANGUAGES = new Set<string>([
  * 匹配 <pre><code class="language-xxx">...</code></pre> 格式
  */
 const CODE_BLOCK_REGEX =
-    /<pre[^>]*>\s*<code[^>]*class="[^"]*language-([a-z0-9_+#-]+)[^"]*"[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi;
+    /<pre[^>]*>\s*<code[^>]*class="[^"]*language-([a-z0-9_+#-]+)[^"]*"[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/i;
 
 /**
  * 解码 HTML 实体
@@ -225,24 +225,24 @@ export async function highlightCodeBlocks(html: string): Promise<string> {
         )
     );
 
-    // 从后向前替换（避免索引偏移问题）
-    let result = html;
-    for (let i = matches.length - 1; i >= 0; i--) {
-        const matchItem = matches[i];
+    // 按原始偏移拼接。逐块 replace 会重搜全文，并把代码中的 $$、$& 等解释为替换指令。
+    const parts: string[] = [];
+    let cursor = 0;
+    matches.forEach(({ index, fullMatch, lang }, i) => {
         const highlighted = highlightedResults[i];
-
-        if (matchItem && highlighted) {
-            const { fullMatch, lang } = matchItem;
-            // 添加标记 class 表示已高亮
-            const enhancedHtml = highlighted.replace(
-                '<pre',
-                `<pre data-language="${lang}" data-highlighted="shiki"`
-            );
-            result = result.replace(fullMatch, enhancedHtml);
-        }
-    }
-
-    return result;
+        parts.push(
+            html.slice(cursor, index),
+            highlighted
+                ? highlighted.replace(
+                      '<pre',
+                      `<pre data-language="${lang}" data-highlighted="shiki"`
+                  )
+                : fullMatch
+        );
+        cursor = index + fullMatch.length;
+    });
+    parts.push(html.slice(cursor));
+    return parts.join('');
 }
 
 /**

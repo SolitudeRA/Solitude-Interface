@@ -25,7 +25,7 @@ const privacyLabel = 'Privacy';
 const isCurrentRoute = (href: string) =>
     isCurrentDockDestination(Astro.url, new URL(href, Astro.url));
 const getPrefetchStrategy = (href: string) =>
-    href === homeLink || href === postsLink ? 'viewport' : 'hover';
+    isCurrentRoute(href) ? 'false' : href === homeLink || href === postsLink ? 'viewport' : 'hover';
 ---
 
 <!-- 移动端汉堡菜单 - 小于768px -->

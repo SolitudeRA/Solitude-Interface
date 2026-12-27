@@ -74,6 +74,63 @@ beforeEach(() => {
 });
 
 describe('site navigation motion lifecycle', () => {
+    it('selects the requested list on the incoming document before the swap', () => {
+        const newDocument = document.implementation.createHTMLDocument();
+        newDocument.body.innerHTML =
+            '<div data-view-section="gallery"></div><div data-view-section="list" hidden></div>';
+        dispatchLifecycleEvent('astro:before-swap', {
+            to: new URL('https://example.com/ja/post-view/?view=list'),
+            newDocument,
+        });
+        expect(newDocument.documentElement.dataset.postViewMode).toBe('list');
+        expect(
+            newDocument.querySelector<HTMLElement>('[data-view-section="gallery"]')!.hidden
+        ).toBe(true);
+        expect(newDocument.querySelector<HTMLElement>('[data-view-section="list"]')!.hidden).toBe(
+            false
+        );
+    });
+
+    it('reuses only the current post-view document on query traversal', async () => {
+        document.body.innerHTML =
+            '<main data-page-stage="posts"><div data-view-section="list"></div></main>';
+        const loader = vi.fn();
+        const swap = vi.fn();
+        const props = {
+            from: new URL('https://example.com/zh/post-view?view=list'),
+            to: new URL('https://example.com/zh/post-view'),
+            navigationType: 'traverse',
+            signal: new AbortController().signal,
+            loader,
+        };
+        const preparation = dispatchLifecycleEvent('astro:before-preparation', props) as Event &
+            typeof props;
+        await preparation.loader();
+        expect(loader).not.toHaveBeenCalled();
+        const swapping = dispatchLifecycleEvent('astro:before-swap', {
+            signal: props.signal,
+            swap,
+        }) as Event & { swap(): void };
+        swapping.swap();
+        expect(swap).not.toHaveBeenCalled();
+
+        const crossLocale = dispatchLifecycleEvent('astro:before-preparation', {
+            ...props,
+            to: new URL('https://example.com/ja/post-view'),
+        }) as Event & typeof props;
+        expect(crossLocale.loader).toBe(loader);
+    });
+
+    it('does not overwrite a browser history destination with a stale return URL', () => {
+        document.body.innerHTML = '<main data-page-stage="article"></main>';
+        rememberPostReturnUrl('/zh/post-view?view=list&q=old');
+        const to = new URL('/zh/post-view?view=list&q=new', location.href);
+        const event = dispatchLifecycleEvent('astro:before-preparation', {
+            to,
+            navigationType: 'traverse',
+        }) as Event & { to: URL };
+        expect(event.to.href).toBe(to.href);
+    });
     it('captures the selected article, return URL, and horizontal position on forward navigation', () => {
         setPath('/zh/post-view?view=list&archive=years');
         document.body.innerHTML = `
@@ -91,7 +148,7 @@ describe('site navigation motion lifecycle', () => {
         scrollContainer.scrollLeft = 428;
         link.addEventListener('click', (event) => event.preventDefault());
 
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
 
         expect(document.documentElement.getAttribute(SITE_TRANSITION_ATTRIBUTE)).toBe(
             SITE_TRANSITIONS.postForward
@@ -119,7 +176,7 @@ describe('site navigation motion lifecycle', () => {
         const link = document.querySelector<HTMLAnchorElement>('a[data-post-transition-source]')!;
         link.addEventListener('click', (event) => event.preventDefault());
 
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
 
         expect(readPostReturnUrl()).toBe(
             '/zh/post-view?view=list&archive=years&archivePage=2&archiveGroup=2024&archiveGroupPage=3'
@@ -140,7 +197,7 @@ describe('site navigation motion lifecycle', () => {
         const link = document.querySelector<HTMLAnchorElement>('a[data-post-transition-source]')!;
         link.addEventListener('click', (event) => event.preventDefault());
 
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
 
         expect(readPostReturnUrl()).toBe(
             '/zh/post-view?view=list&archive=series&archivePage=2&archiveGroup=home-server'
@@ -181,7 +238,7 @@ describe('site navigation motion lifecycle', () => {
         outer.scrollTop = 418;
         group.scrollTop = 92;
         link.addEventListener('click', (event) => event.preventDefault());
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
 
         expect(readPostArchiveScroll()).toEqual({
             layout: 'series',
@@ -323,13 +380,13 @@ describe('site navigation motion lifecycle', () => {
             finishSecond = resolve;
         });
 
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
         dispatchLifecycleEvent('astro:before-swap', {
             newDocument: document.implementation.createHTMLDocument('First'),
             viewTransition: { finished: firstFinished },
         });
 
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
         dispatchLifecycleEvent('astro:before-swap', {
             newDocument: document.implementation.createHTMLDocument('Second'),
             viewTransition: { finished: secondFinished },
@@ -356,7 +413,7 @@ describe('site navigation motion lifecycle', () => {
         `;
         const link = document.querySelector<HTMLAnchorElement>('a[data-post-transition-source]')!;
         link.addEventListener('click', (event) => event.preventDefault());
-        link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        link.click();
 
         const newDocument = document.implementation.createHTMLDocument('Article');
         dispatchLifecycleEvent('astro:before-swap', { newDocument });
@@ -383,7 +440,7 @@ describe('site navigation motion lifecycle', () => {
         scrollContainer.scrollLeft = 384;
         sourceLink.addEventListener('click', (event) => event.preventDefault());
         sourceLink.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        sourceLink.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        sourceLink.click();
 
         setPath('/zh/p/homeserver-1');
         document.body.innerHTML = '<div class="solitude-article-meta-motion-media"></div>';
@@ -505,7 +562,7 @@ describe('site navigation motion lifecycle', () => {
         sourceLink.addEventListener('click', (event) => event.preventDefault());
         sourceLink.focus();
         sourceLink.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        sourceLink.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        sourceLink.click();
 
         expect(readPostInputModality()).toBe('keyboard');
 
@@ -547,7 +604,7 @@ describe('site navigation motion lifecycle', () => {
         )!;
         sourceLink.addEventListener('click', (event) => event.preventDefault());
         sourceLink.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        sourceLink.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+        sourceLink.click();
 
         expect(readPostInputModality()).toBe('pointer');
 

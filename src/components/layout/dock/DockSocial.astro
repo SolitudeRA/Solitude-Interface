@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import DockSocialMobile from './DockSocialMobile.astro';
 import { FaGithub, FaSquareXTwitter, FaSteam, FaSpotify, FaBilibili } from 'react-icons/fa6';
 import solitudeAvatar from '@assets/avatar.jpg';
@@ -10,6 +11,14 @@ interface Props {
 
 const { lang = DEFAULT_LOCALE } = Astro.props;
 const aboutUrl = buildLocalePath(lang, '/about');
+const avatar = {
+    'data-dock-avatar': true,
+    src: solitudeAvatar,
+    width: 240,
+    widths: [64, 80, 96, 128, 160, 192, 240],
+    format: 'webp' as const,
+    quality: 85,
+};
 ---
 
 <div
@@ -20,9 +29,10 @@ const aboutUrl = buildLocalePath(lang, '/about');
     <div data-dock-social-compact class="flex items-center gap-3 sm:gap-4 2xl:hidden">
         <DockSocialMobile />
         <a href={aboutUrl} class="block transition-transform hover:scale-105">
-            <img
+            <Image
+                {...avatar}
                 class="aspect-square h-10 w-10 rounded-full object-cover shadow-xl sm:h-12 sm:w-12 md:h-14 md:w-14 lg:h-16 lg:w-16"
-                src={solitudeAvatar.src}
+                sizes="(min-width: 1024px) 64px, (min-width: 768px) 56px, (min-width: 640px) 48px, 40px"
                 alt="SolitudeRA"
                 loading="lazy"
                 decoding="async"
@@ -80,9 +90,10 @@ const aboutUrl = buildLocalePath(lang, '/about');
             </span>
         </div>
         <a href={aboutUrl} class="block transition-transform hover:scale-105">
-            <img
+            <Image
+                {...avatar}
                 class="aspect-square h-20 w-20 rounded-full object-cover shadow-xl"
-                src={solitudeAvatar.src}
+                sizes="80px"
                 alt="SolitudeRA"
                 loading="lazy"
                 decoding="async"

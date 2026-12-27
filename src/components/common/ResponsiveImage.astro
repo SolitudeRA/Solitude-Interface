@@ -11,6 +11,8 @@ interface Props {
     sizes: string;
     priority?: boolean;
     critical?: boolean;
+    /** Allow hidden panels to keep their previews dormant until selected. */
+    lazyWhenHidden?: boolean;
     eagerLow?: boolean;
     progressive?: boolean;
     quality?: number;
@@ -25,6 +27,7 @@ const {
     sizes,
     priority = false,
     critical = false,
+    lazyWhenHidden = false,
     eagerLow = false,
     progressive = false,
     quality = 72,
@@ -104,7 +107,7 @@ const progressiveSources = await (async () => {
                 height={progressiveSources[0].attributes.height}
                 alt=""
                 class="responsive-image-stage responsive-image-low"
-                loading={deferLowStage ? 'lazy' : 'eager'}
+                loading={deferLowStage || lazyWhenHidden ? 'lazy' : 'eager'}
                 decoding="async"
                 fetchpriority={priority ? 'high' : 'auto'}
                 data-progressive-low
@@ -116,7 +119,7 @@ const progressiveSources = await (async () => {
                 height={progressiveSources[1].attributes.height}
                 alt=""
                 class="responsive-image-stage responsive-image-medium"
-                loading={priority ? 'eager' : 'lazy'}
+                loading={priority && !lazyWhenHidden ? 'eager' : 'lazy'}
                 decoding="async"
                 fetchpriority={priority ? 'high' : 'auto'}
                 data-progressive-medium
@@ -158,7 +161,7 @@ const progressiveSources = await (async () => {
             quality={quality}
             alt={alt}
             class={className}
-            loading={priority ? 'eager' : 'lazy'}
+            loading={priority && !lazyWhenHidden ? 'eager' : 'lazy'}
             decoding="async"
             fetchpriority={priority ? 'high' : 'auto'}
             data-post-transition-media={transitionMedia || undefined}
@@ -173,7 +176,7 @@ const progressiveSources = await (async () => {
             quality={quality}
             alt={alt}
             class={className}
-            loading={priority ? 'eager' : 'lazy'}
+            loading={priority && !lazyWhenHidden ? 'eager' : 'lazy'}
             decoding="async"
             fetchpriority={priority ? 'high' : 'auto'}
             data-post-transition-media={transitionMedia || undefined}
@@ -183,7 +186,7 @@ const progressiveSources = await (async () => {
             src={src}
             alt={alt}
             class={className}
-            loading={priority ? 'eager' : 'lazy'}
+            loading={priority && !lazyWhenHidden ? 'eager' : 'lazy'}
             decoding="async"
             fetchpriority={priority ? 'high' : 'auto'}
             data-post-transition-media={transitionMedia || undefined}

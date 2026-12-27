@@ -1,6 +1,6 @@
 import rss from '@astrojs/rss';
 import type { APIContext } from 'astro';
-import { listAllPosts } from '@api/ghost/posts';
+import { listCanonicalPosts } from '@api/ghost/posts';
 import { getSiteInformation } from '@api/ghost/settings';
 import type { Post } from '@api/ghost/types';
 import { SITE_URL } from 'astro:env/server';
@@ -10,10 +10,7 @@ import { SITE_URL } from 'astro:env/server';
  */
 export async function GET(context: APIContext) {
     // 获取站点设置和所有文章
-    const [siteInfo, posts] = await Promise.all([
-        getSiteInformation(),
-        listAllPosts({ limit: 100 }),
-    ]);
+    const [siteInfo, posts] = await Promise.all([getSiteInformation(), listCanonicalPosts()]);
 
     // 使用环境变量中的 SITE_URL，或者 context.site
     const siteUrl = (SITE_URL || context.site?.toString() || '').replace(/\/$/, '');

@@ -5,6 +5,7 @@ import {
     isPostViewPath,
     type PostViewMode,
 } from './routeModel';
+import { writePostHistory } from './postHistory';
 
 type PostViewModeWindow = Window & {
     __solitudePostViewModeReady?: boolean;
@@ -69,10 +70,20 @@ async function applyView(view: PostViewMode, animate = false): Promise<void> {
     const token = ++viewTransitionToken;
     const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-view-section]'));
     const incoming = sections.find((section) => section.dataset.viewSection === view);
+    // During cross-document traversal the URL changes before Astro swaps the article DOM.
+    if (!incoming) return;
     const outgoing = sections.find(
         (section) => !section.hidden && section.dataset.viewSection !== view
     );
 
+    if (view === 'gallery') {
+        // Warm every low preview when the gallery opens, including fast horizontal swipes.
+        incoming
+            .querySelectorAll<HTMLImageElement>('[data-progressive-low][src][loading="lazy"]')
+            .forEach((image) => {
+                image.loading = 'eager';
+            });
+    }
     document.documentElement.dataset.postViewMode = view;
     document.querySelectorAll<HTMLElement>('[data-view-toggle]').forEach((button) => {
         const active = button.dataset.viewToggle === view;
@@ -85,7 +96,7 @@ async function applyView(view: PostViewMode, animate = false): Promise<void> {
 
     sections.forEach(cancelViewAnimations);
 
-    if (!animate || reducedMotionQuery.matches || !incoming) {
+    if (!animate || reducedMotionQuery.matches || typeof incoming.animate !== 'function') {
         sections.forEach((section) => {
             section.hidden = section !== incoming;
         });
@@ -113,7 +124,7 @@ async function applyView(view: PostViewMode, animate = false): Promise<void> {
 
 function setView(view: PostViewMode): void {
     if (getCurrentView() === view) return;
-    window.history.pushState(null, '', buildPostViewPath(new URL(window.location.href), view));
+    writePostHistory(buildPostViewPath(new URL(window.location.href), view), 'push');
     void applyView(view, true);
 }
 
@@ -158,7 +169,9 @@ function bindPostViewMode(): void {
                 setView(target);
             });
         });
-    void applyView(getCurrentView());
+    // Astro also emits page-load after a same-document history traversal. Let the
+    // in-flight tab animation finish instead of cancelling it with a second apply.
+    if (!document.documentElement.dataset.postViewTransitioning) void applyView(getCurrentView());
 }
 
 export function initPostViewModeController(): void {

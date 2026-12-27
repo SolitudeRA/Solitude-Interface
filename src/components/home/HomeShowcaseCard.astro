@@ -1,5 +1,6 @@
 ---
 import type { FeaturedPost } from '@api/ghost/types';
+import { getPostCardLabels } from '@components/common/lib/postCardLabels';
 import ResponsiveImage from '@components/common/ResponsiveImage.astro';
 import '@styles/modules/media-card-protocol.css';
 
@@ -10,30 +11,9 @@ interface Props {
 
 const { post, index } = Astro.props;
 
-function isVisibleTag(value: string | null | undefined): value is string {
-    return Boolean(value && value.trim() && value.trim().toLowerCase() !== 'default');
-}
-
-function titleCaseTag(value: string): string {
-    return value
-        .trim()
-        .replace(/[-_]+/g, ' ')
-        .replace(/\b[a-z]/g, (char) => char.toUpperCase());
-}
-
 const featureImageUrl = post.feature_image?.toString() ?? '';
 const titleDensity = Array.from(post.title.trim()).length > 34 ? 'long' : 'normal';
-const publishedDate = post.published_at?.split('T')[0] ?? '';
-const typeLabel = isVisibleTag(post.post_type_label)
-    ? post.post_type_label
-    : isVisibleTag(post.post_type)
-      ? titleCaseTag(post.post_type)
-      : '';
-const categoryLabel = isVisibleTag(post.post_category_label)
-    ? post.post_category_label
-    : isVisibleTag(post.post_category)
-      ? titleCaseTag(post.post_category)
-      : '';
+const { typeLabel, categoryLabel, publishedDate } = getPostCardLabels(post);
 ---
 
 <a

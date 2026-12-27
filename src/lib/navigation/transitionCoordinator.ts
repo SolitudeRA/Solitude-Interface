@@ -35,12 +35,18 @@ type SiteMotionWindow = Window & {
 };
 
 type BeforePreparationEvent = Event & {
+    from?: URL;
     to?: URL;
+    navigationType?: string;
+    loader?: () => Promise<void>;
     signal?: AbortSignal;
 };
 
 type BeforeSwapEvent = Event & {
+    to?: URL;
     newDocument?: Document;
+    signal?: AbortSignal;
+    swap?: () => void;
     viewTransition?: ViewTransition;
 };
 
@@ -57,6 +63,7 @@ const POST_TRANSITION_MEDIA_SELECTOR = '[data-post-transition-media]';
 const POST_TRANSITION_NAMED_SELECTOR = '[data-post-transition-media], [data-post-transition-title]';
 const POST_TRANSITION_SOURCE_SELECTOR = 'a[data-post-transition-source]';
 const SITE_MAIN_SELECTOR = '[data-site-main-content]';
+const localTraversals = new WeakSet<AbortSignal>();
 let pendingPostArchiveScroll: PostArchiveScrollState | null = null;
 let pendingMainFocus: PendingMainFocus | null = null;
 let pendingPostReturnFocus: PendingPostReturnFocus | null = null;
@@ -249,8 +256,26 @@ function handlePostSourceClick(event: MouseEvent): void {
 }
 
 function handleBeforePreparation(event: BeforePreparationEvent): void {
+    // The active island and view controller restore query-only entries from popstate.
+    // Keep Astro in charge of traversal, including cancellation, without fetching or
+    // replacing the same document. A different locale or an outgoing article must swap.
+    if (
+        event.navigationType === 'traverse' &&
+        event.to &&
+        event.signal &&
+        event.loader &&
+        event.from?.pathname === event.to.pathname &&
+        isPostViewPath(event.to.pathname) &&
+        document.querySelector('[data-page-stage="posts"] [data-view-section]')
+    ) {
+        localTraversals.add(event.signal);
+        event.loader = () => Promise.resolve();
+        return;
+    }
     const isPostReturn = Boolean(
-        document.querySelector('.solitude-article-meta-motion-media') &&
+        document.querySelector(
+            '[data-page-stage="article"], .solitude-article-meta-motion-media'
+        ) &&
         event.to &&
         isPostViewPath(event.to.pathname)
     );
@@ -277,7 +302,11 @@ function handleBeforePreparation(event: BeforePreparationEvent): void {
     }
 
     const storedDestination = parseStoredLocalUrl(readPostReturnUrl());
-    if (storedDestination && isPostViewPath(storedDestination.pathname)) {
+    if (
+        event.navigationType !== 'traverse' &&
+        storedDestination &&
+        isPostViewPath(storedDestination.pathname)
+    ) {
         event.to = storedDestination;
     }
 
@@ -324,8 +353,27 @@ function findReturnTarget(
 }
 
 function handleBeforeSwap(event: BeforeSwapEvent): void {
+    if (event.signal && localTraversals.delete(event.signal)) {
+        event.swap = () => {};
+        // Skipping a native transition rejects ready, even though the update succeeds.
+        // Only consume that expected cancellation. Surface unrelated transition failures.
+        void event.viewTransition?.ready?.catch((error: unknown) => {
+            if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+        });
+        event.viewTransition?.skipTransition?.();
+        return;
+    }
     const newDocument = event.newDocument;
     if (!newDocument) return;
+    // ClientRouter parses a static gallery document. Set its mode before the first
+    // transition frame, including history returns to a filtered list.
+    if (event.to && isPostViewPath(event.to.pathname)) {
+        const view = getPostViewMode(event.to);
+        newDocument.documentElement.dataset.postViewMode = view;
+        newDocument.querySelectorAll<HTMLElement>('[data-view-section]').forEach((panel) => {
+            panel.hidden = panel.dataset.viewSection !== view;
+        });
+    }
 
     const activeTransition = getActiveTransition();
     if (isSiteTransition(activeTransition)) {

@@ -1,11 +1,6 @@
 ---
 import type { Post } from '@api/ghost/types';
-import { PostType } from '@api/ghost/types';
-import DefaultCard from './cards/DefaultCard.astro';
-import ArticleCard from './cards/ArticleCard.astro';
-import MusicCard from './cards/MusicCard.astro';
-import VideoCard from './cards/VideoCard.astro';
-import GalleryCard from './cards/GalleryCard.astro';
+import BaseCard from './cards/BaseCard.astro';
 import PostViewGalleryShell from './PostViewGalleryShell.astro';
 import { DEFAULT_LOCALE, getUIText, type Locale } from '@lib/i18n';
 
@@ -24,39 +19,20 @@ const noPostsText = getUIText('home', 'noPosts', locale);
 {
     posts.length > 0 ? (
         <PostViewGalleryShell totalItems={posts.length + (viewAllLabel ? 1 : 0)} locale={locale}>
-            {posts.map((post, index) => {
-                const PostCardComponent = (() => {
-                    switch (post.post_type) {
-                        case PostType.DEFAULT:
-                            return DefaultCard;
-                        case PostType.ARTICLE:
-                            return ArticleCard;
-                        case PostType.MUSIC:
-                            return MusicCard;
-                        case PostType.VIDEO:
-                            return VideoCard;
-                        case PostType.GALLERY:
-                            return GalleryCard;
-                        default:
-                            return DefaultCard;
-                    }
-                })();
-
-                return (
-                    <div role="listitem" class="flex shrink-0">
-                        <a
-                            href={post.url.pathname}
-                            data-post-transition-source
-                            data-progressive-observer-boundary
-                            data-astro-prefetch="tap"
-                            class="post-card-wrapper flex shrink-0 items-center justify-center rounded-[35px] transition-transform duration-300 ease-out hover:z-10 hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
-                            aria-label={post.title}
-                        >
-                            <PostCardComponent post={post} locale={locale} priority={index < 2} />
-                        </a>
-                    </div>
-                );
-            })}
+            {posts.map((post, index) => (
+                <div role="listitem" class="flex shrink-0">
+                    <a
+                        href={post.url.pathname}
+                        data-post-transition-source
+                        data-progressive-observer-boundary
+                        data-astro-prefetch="tap"
+                        class="post-card-wrapper flex shrink-0 items-center justify-center rounded-[35px] transition-transform duration-300 ease-out hover:z-10 hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
+                        aria-label={post.title}
+                    >
+                        <BaseCard post={post} locale={locale} priority={index < 2} />
+                    </a>
+                </div>
+            ))}
             {viewAllLabel && (
                 <div role="listitem" class="flex shrink-0">
                     <button

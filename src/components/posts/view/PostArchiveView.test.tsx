@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PostArchiveItem } from '@lib/postArchive';
 import { POST_ARCHIVE_RENDER_EVENT } from '@lib/navigation/postArchiveStateController';
-import PostArchiveView from './PostArchiveViewScalable';
+import PostArchiveView from './PostArchiveView';
 
 vi.mock('motion/react', async () => {
     const React = await import('react');
@@ -473,6 +473,41 @@ describe('PostArchiveView scalable group pagination', () => {
         ).toBe('3');
         expect(document.querySelectorAll('[data-archive-post-id]')).toHaveLength(5);
         expect(new URLSearchParams(window.location.search).get('archivePage')).toBe('3');
+    });
+
+    it('keeps independent year pages until a history restore and clears the last touched first page', async () => {
+        window.history.replaceState({ index: 2 }, '', '/zh/post-view?view=list&archive=years');
+        const posts = makePosts(16, 'year').map((post, index) => ({
+            ...post,
+            published_at: `${index < 8 ? 2026 : 2025}-02-01T00:00:00.000Z`,
+        }));
+        await act(async () =>
+            root.render(<PostArchiveView posts={posts} locale="zh" initialLayout="years" />)
+        );
+        const group = (year: number) =>
+            document.querySelector<HTMLElement>(`[data-archive-group-list="${year}"]`)!;
+        const page = (year: number) =>
+            group(year).querySelector<HTMLElement>('[data-archive-group-page]')!.dataset
+                .archiveGroupPage;
+        const click = (year: number, index: number) =>
+            act(async () => {
+                const buttons = group(year)
+                    .closest('section')!
+                    .querySelectorAll<HTMLButtonElement>('[data-archive-group-pagination] button');
+                buttons[index]!.click();
+            });
+        await click(2026, 1);
+        const saved = window.location.href;
+        await click(2025, 1);
+        expect([page(2026), page(2025)]).toEqual(['2', '2']);
+        await click(2026, 0);
+        expect([page(2026), page(2025)]).toEqual(['1', '2']);
+        expect(window.location.search).not.toContain('archiveGroup');
+        await act(async () => {
+            history.replaceState({ index: 2 }, '', saved);
+            window.dispatchEvent(new PopStateEvent('popstate'));
+        });
+        expect([page(2026), page(2025)]).toEqual(['2', '1']);
     });
 
     it('limits year outer pages to a stable three-group capacity', async () => {

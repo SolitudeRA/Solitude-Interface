@@ -3,6 +3,8 @@ import {
     getHighlightPosts,
     getPosts,
     listAllPosts,
+    listPostsByLocale,
+    listCanonicalPosts,
     listAllGroupKeys,
     getVariantsByGroup,
     getPostByGroupAndLocale,
@@ -361,6 +363,42 @@ describe('Posts API', () => {
                 post_series: '',
             },
         ];
+
+        it('indexes a group-only legacy tag under its existing default-language URL', async () => {
+            mockGet.mockResolvedValue({
+                posts: [
+                    { ...mockFullPosts[0], slug: 'old-post', tags: [{ slug: 'hash-i18n-legacy' }] },
+                ],
+            });
+            const post = await getPostByGroupAndLocale('legacy', 'zh');
+            expect(post?.url.pathname).toBe('/zh/p/legacy');
+            expect(await listAllGroupKeys()).toEqual(['legacy']);
+        });
+
+        it('chooses the same newest variant for duplicate keys and slug-only feeds', async () => {
+            const posts = [
+                { ...mockFullPosts[1], slug: 'en-hello' },
+                {
+                    ...mockFullPosts[0],
+                    slug: 'alias',
+                    tags: [{ slug: 'hash-lang-en' }, { slug: 'hash-i18n-hello' }],
+                },
+                { ...mockFullPosts[0], slug: 'ja-other', id: 'other' },
+            ];
+            mockGet.mockResolvedValue({ posts });
+            const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            try {
+                expect((await getPostByGroupAndLocale('hello', 'en'))?.id).toBe('post-2');
+                expect(warning).toHaveBeenCalled();
+                expect((await listCanonicalPosts()).map((post) => post.id).sort()).toEqual([
+                    'other',
+                    'post-2',
+                ]);
+                expect((await listPostsByLocale('en')).map((post) => post.id)).toEqual(['post-2']);
+            } finally {
+                warning.mockRestore();
+            }
+        });
 
         it('should fetch every page when page is not specified', async () => {
             mockGet

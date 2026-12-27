@@ -1,4 +1,5 @@
 ---
+import { isCurrentDockDestination } from '@lib/navigation/dockNavigationGuard';
 import ResponsiveImage from '@components/common/ResponsiveImage.astro';
 
 interface Props {
@@ -21,7 +22,9 @@ const hasLogo = logoImageUrl && logoImageUrl.length > 0;
 
 <a
     href={homeUrl}
-    data-astro-prefetch="hover"
+    data-astro-prefetch={isCurrentDockDestination(Astro.url, new URL(homeUrl, Astro.url))
+        ? 'false'
+        : 'hover'}
     class="navbar-brand site-navbar-brand cursor-pointer no-underline"
     data-navbar-brand
     data-navbar-brand-hide-mobile={hideTitleOnMobile ? 'true' : 'false'}

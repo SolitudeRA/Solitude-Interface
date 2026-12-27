@@ -11,10 +11,7 @@
 export interface BrowsePost {
     title: string;
     excerpt: string;
-    /**
-     * Optional build-time normalized search haystack. Archive JSON includes this so repeated
-     * client-side searches do not rebuild and lowercase the same strings on every keystroke.
-     */
+    /** Normalized text shared across searches. Older static archives already include it. */
     search_key?: string;
     post_type: string;
     post_type_label?: string;

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
@@ -17,17 +17,30 @@ export default defineConfig({
         globals: true,
         environment: 'node',
         setupFiles: ['./src/api/__tests__/setup.ts'],
-        // 排除集成测试 - 集成测试需要真实环境变量，需单独运行
-        exclude: ['**/*.integration.test.ts', '**/node_modules/**'],
+        // Examples, generated sites and comparison snapshots are not application tests.
+        exclude: [
+            ...configDefaults.exclude,
+            '**/*.integration.test.ts',
+            'build/**',
+            'dist/**',
+            'coverage/**',
+            'output/**',
+            'docs/cline/templates/**',
+        ],
         // 增加测试的默认超时时间
         testTimeout: 15000,
         coverage: {
             provider: 'v8',
             reporter: ['text', 'json', 'html'],
-            include: ['src/api/**/*.ts'],
+            include: [
+                'src/api/**/*.ts',
+                'src/lib/**/*.ts',
+                'src/components/**/*.ts',
+                'src/components/posts/view/*.tsx',
+            ],
             exclude: [
-                'src/api/**/*.test.ts',
-                'src/api/**/*.integration.test.ts',
+                'src/**/*.test.{ts,tsx}',
+                'src/**/*.integration.test.ts',
                 'src/api/__tests__/**',
                 'src/api/config/env.ts',
                 'src/api/ghost/types.ts',

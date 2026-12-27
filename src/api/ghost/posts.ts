@@ -1,3 +1,4 @@
+import { buildSeriesIndex, type SeriesPosition } from './seriesIndex';
 import { getGhostClient } from '@api/clients/ghost';
 import { adaptGhostPost, isAdaptablePost } from '@api/adapters/ghost';
 import type { FeaturedPost, Post } from '@api/ghost/types';
@@ -9,9 +10,10 @@ import {
     type Locale,
     LOCALES,
     DEFAULT_LOCALE,
-    localeToLangTag,
-    extractI18nKeyFromPost,
-    extractLocaleFromPost,
+    indexPostVariants,
+    selectPostVariants,
+    type LocalizedPost,
+    type PostVariantIndex,
 } from '@lib/i18n';
 
 const MAX_GHOST_PAGE_SIZE = 100;
@@ -25,8 +27,6 @@ interface GhostPostsResponse {
         };
     };
 }
-
-type PostIndexByGroup = Map<string, Partial<Record<Locale, Post>>>;
 
 function createEmptyVariants(): Record<Locale, Post | null> {
     return {
@@ -60,30 +60,51 @@ async function fetchPostsPage(page: number, limit: number): Promise<GhostPostsRe
     });
 }
 
-async function getPostIndexByGroup(): Promise<PostIndexByGroup> {
-    const cachedIndex = getCache<PostIndexByGroup>(POST_INDEX_BY_GROUP_CACHE_KEY);
+async function getPostIndex(): Promise<PostVariantIndex<Post>> {
+    const cachedIndex = getCache<PostVariantIndex<Post>>(POST_INDEX_BY_GROUP_CACHE_KEY);
     if (cachedIndex !== undefined) {
         return cachedIndex;
     }
 
     const posts = await listAllPosts({ limit: MAX_GHOST_PAGE_SIZE });
-    const index: PostIndexByGroup = new Map();
-
-    for (const post of posts) {
-        const key = extractI18nKeyFromPost(post);
-        const locale = extractLocaleFromPost(post);
-
-        if (!key || !locale) {
-            continue;
-        }
-
-        const variants = index.get(key) ?? {};
-        variants[locale] = post;
-        index.set(key, variants);
-    }
+    const index = indexPostVariants(posts, (key, locale, previous, incoming) => {
+        console.warn(
+            `[posts] 重复翻译组 ${key}/${locale}，按发布时间选择最新文章`,
+            previous.id,
+            incoming.id
+        );
+    });
 
     setCache(POST_INDEX_BY_GROUP_CACHE_KEY, index);
     return index;
+}
+
+/** All language variants and legacy posts, with a single winner per canonical URL. */
+export async function listCanonicalPosts(): Promise<Post[]> {
+    const { groups, standalone } = await getPostIndex();
+    const posts = standalone.map((entry) => entry.post);
+    for (const variants of groups.values()) posts.push(...Object.values(variants));
+    return posts.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+}
+
+/** The gallery, archive and language feed share one localized view of the same snapshot. */
+export async function listLocalizedPosts(locale: Locale): Promise<readonly LocalizedPost<Post>[]> {
+    const key = CACHE_KEYS.localizedPosts(locale);
+    const cached = getCache<LocalizedPost<Post>[]>(key);
+    if (cached) return cached;
+    const posts = selectPostVariants(await getPostIndex(), locale);
+    setCache(key, posts);
+    return posts;
+}
+
+export async function getSeriesPosition(postId: string): Promise<SeriesPosition<Post> | null> {
+    const key = CACHE_KEYS.seriesIndex();
+    let index = getCache<Map<string, SeriesPosition<Post>>>(key);
+    if (!index) {
+        index = buildSeriesIndex((await getPostIndex()).groups);
+        setCache(key, index);
+    }
+    return index.get(postId) ?? null;
 }
 
 export async function getHighlightPosts(
@@ -123,34 +144,12 @@ export async function listPostsByLocale(
     options: { page?: number; limit?: number } = {}
 ): Promise<Post[]> {
     const { page = 1, limit = 15 } = options;
-    const langTag = localeToLangTag(locale);
-    const cacheKey = CACHE_KEYS.postsByLocale(locale, page, limit);
-
-    const cachedPosts = getCache<Post[]>(cacheKey);
-    if (cachedPosts !== undefined) {
-        return cachedPosts;
-    }
-
-    try {
-        const response = await getGhostClient().get<{ posts: Post[] }>({
-            endpoint: '/posts/',
-            params: {
-                include: 'tags',
-                filter: `tag:${langTag}`,
-                page,
-                limit,
-            },
-        });
-
-        const posts = response.posts || [];
-        const adaptedPosts = await adaptPosts(posts);
-
-        setCache(cacheKey, adaptedPosts);
-
-        return adaptedPosts;
-    } catch (error) {
-        return handleApiError(error);
-    }
+    // The Ghost tag filter misses slug-only articles. Use the cached full snapshot so
+    // feeds and generated pages agree, and do not leak other-language fallbacks into RSS.
+    const posts = (await listLocalizedPosts(locale))
+        .filter((entry) => entry.locale === locale)
+        .map((entry) => entry.post);
+    return posts.slice((page - 1) * limit, page * limit);
 }
 
 /**
@@ -167,8 +166,8 @@ export async function getPostByGroupAndLocale(key: string, locale: Locale): Prom
     }
 
     // fail-fast：后端错误应中止构建（与 listAllPosts 等一致），而非静默发布缺失该文章的站点。
-    // 注意「找不到该 key/locale 的变体」是正常情况，返回 null；只有 getPostIndexByGroup 抛错才会冒泡。
-    const index = await getPostIndexByGroup();
+    // 注意「找不到该 key/locale 的变体」是正常情况，返回 null；只有 getPostIndex 抛错才会冒泡。
+    const index = (await getPostIndex()).groups;
     const post = index.get(key)?.[locale] ?? null;
 
     setCache(cacheKey, post);
@@ -189,7 +188,7 @@ export async function getVariantsByGroup(key: string): Promise<Record<Locale, Po
     }
 
     // fail-fast：后端错误应中止构建，而非返回看似「无翻译版本」的空结果。
-    const index = await getPostIndexByGroup();
+    const index = (await getPostIndex()).groups;
     const indexedVariants = index.get(key);
     const variants = createEmptyVariants();
 
@@ -215,7 +214,7 @@ export async function listAllGroupKeys(): Promise<string[]> {
     }
 
     // fail-fast：后端错误应中止构建，而非让 getStaticPaths 静默拿到 [] 而生成 0 篇详情页。
-    const postIndex = await getPostIndexByGroup();
+    const postIndex = (await getPostIndex()).groups;
     const keysArray = Array.from(postIndex.keys());
     setCache(cacheKey, keysArray);
 

@@ -94,6 +94,20 @@ afterEach(() => {
 });
 
 describe('progressive image visibility scheduling', () => {
+    it('keeps priority frames dormant in a hidden panel until it enters the viewport', async () => {
+        const [frame] = renderFrames(1);
+        frame!.dataset.progressivePriority = 'true';
+        const panel = frame!.parentElement!;
+        panel.hidden = true;
+        controller.initialize();
+        await vi.advanceTimersByTimeAsync(20);
+        expect(frame!.dataset.progressiveStarted).toBeUndefined();
+        panel.hidden = false;
+        enterViewport([frame!]);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(frame!.dataset.progressiveStarted).toBe('true');
+    });
+
     it('upgrades every visible first-screen card before the decorative background high gate', async () => {
         const frames = renderFrames(7);
         controller.initialize();
