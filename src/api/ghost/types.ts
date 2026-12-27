@@ -10,20 +10,10 @@ export interface BasePost {
     published_at: string;
 }
 
-export interface Post extends BasePost {
+export interface Post extends FeaturedPost {
     comment_id: string;
     excerpt: string;
     html: string;
-    post_type: string;
-    post_type_label?: string;
-    post_category: string;
-    post_category_label?: string;
-    post_series: string;
-    post_series_slug?: string;
-    post_series_label?: string;
-    post_series_number?: string;
-    post_general_tags?: string[];
-    post_general_tag_slugs?: string[];
 }
 
 export interface FeaturedPost extends BasePost {
@@ -46,14 +36,6 @@ export interface PostTag {
     description?: string;
     feature_image?: string;
     url?: URL;
-}
-
-export enum PostType {
-    DEFAULT = 'default',
-    ARTICLE = 'article',
-    MUSIC = 'music',
-    VIDEO = 'video',
-    GALLERY = 'gallery',
 }
 
 export interface SiteInformation {

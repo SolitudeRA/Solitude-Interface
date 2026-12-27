@@ -12,9 +12,6 @@ export const CACHE_KEYS = {
     /** 精选/高亮文章 */
     featuredPosts: (limit: number, fields: string, include: string) =>
         `featured_posts:${limit}:${fields}:${include}`,
-    /** 按语言分页的文章列表 */
-    postsByLocale: (locale: string, page: number, limit: number) =>
-        `posts_by_locale:${locale}:${page}:${limit}`,
     /** 指定翻译组 + 语言的单篇 */
     postByGroup: (key: string, locale: string) => `post_by_group:${key}:${locale}`,
     /** 指定翻译组的全部语言变体 */
@@ -26,6 +23,8 @@ export const CACHE_KEYS = {
     /** 视图用文章列表(分页或全量) */
     allPostsView: (page: number | undefined, limit: number) =>
         `all_posts_view:${page ?? 'all'}:${limit}`,
+    seriesIndex: () => 'series_index',
+    localizedPosts: (locale: string) => `localized_posts:${locale}`,
     /** 翻译组索引(key → 各语言变体) */
     postIndexByGroup: () => `post_index_by_group`,
 } as const;

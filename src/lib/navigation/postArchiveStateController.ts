@@ -1,5 +1,6 @@
 import { parseArchiveParams, serializeArchiveParams, type ArchiveState } from '@lib/postArchive';
 import { toPathWithSearchAndHash } from './routeModel';
+import { writePostHistory } from './postHistory';
 
 export const POST_ARCHIVE_STATE_EVENT = 'post-archive-state-change';
 export const POST_ARCHIVE_RENDER_EVENT = 'post-archive-rendered';
@@ -18,10 +19,6 @@ export function writePostArchiveState(
     const query = serializeArchiveParams(url.searchParams, state);
     url.search = query;
 
-    window.history[mode === 'push' ? 'pushState' : 'replaceState'](
-        window.history.state,
-        '',
-        toPathWithSearchAndHash(url)
-    );
-    window.dispatchEvent(new CustomEvent(POST_ARCHIVE_STATE_EVENT));
+    writePostHistory(toPathWithSearchAndHash(url), mode);
+    window.dispatchEvent(new CustomEvent(POST_ARCHIVE_STATE_EVENT, { detail: state }));
 }

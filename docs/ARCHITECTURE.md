@@ -38,30 +38,20 @@
 ### 构建时数据获取流程
 
 ```
-1. Astro 页面请求数据
-   └─> src/pages/[lang]/index.astro
-       └─> getStaticPaths()
-
-2. 调用 Ghost API 模块
-   └─> src/api/ghost/posts.ts
-       └─> getPosts({ filter: 'tag:hash-lang-zh' })
-
-3. Ghost 客户端发起请求
-   └─> src/api/clients/ghost.ts
-       └─> axios.get('/posts', { params })
-
-4. 缓存检查 (命中则返回缓存)
-   └─> src/api/utils/cache.ts
-       └─> getFromCache(key) || fetchAndCache()
-
-5. 数据适配转换
-   └─> src/api/adapters/ghost.ts
-       └─> adaptGhostPost(rawPost)
-           ├─> 提取标签信息 (type, category, series)
-           └─> 转换 URL 格式
-
-6. 返回处理后的数据给页面
+Ghost Content API → listAllPosts() 分页获取 → adaptGhostPost() → 构建期缓存
+├─ 全部原始身份 → /posts/:id 旧地址和跳转
+└─ indexPostVariants() → 翻译组及独立文章
+   ├─ listLocalizedPosts(locale) → 首页、精选、归档、分语言 RSS
+   ├─ listCanonicalPosts() → 聚合 RSS
+   ├─ getPostWithFallback() → /:lang/p/:key 详情
+   └─ buildSeriesIndex() → getSeriesPosition(post.id) → 同语言上下篇
 ```
+
+`resolvePostIdentity` 先按语言标签、再按 slug 识别语种，翻译组优先使用 slug 中的 key。
+只有翻译组时沿用默认中文地址。无翻译组的文章保留旧地址。组内同语言重复时记录警告，选最近发布的一篇，同一时间保留先遇到的记录。
+
+列表缺译时展示最新可用版本，分语言 RSS 只收录该语言。详情缺译时优先默认语种，导航使用请求语言，正文、字体、canonical 与上下篇按实际语言生成。
+归档和详情使用 `postSeries.ts` 解析系列与章节号，以 slug 区分同名系列，未标记时兼容旧标题约定。归档可混合不同语言的回退结果，详情的阅读顺序只包含同语种的规范详情。
 
 ### 客户端交互流程
 
@@ -310,10 +300,14 @@ BaseLayout.astro
 post-view.astro
 ├─ postViewModeController.ts          # 精选/全部 URL、DOM 和浏览器历史同步
 ├─ postViewScrollFallback.ts          # 横向滚轮的渐进增强
-└─ PostArchiveView.tsx                # 全部页面的状态与 Portal 编排
-   ├─ PostArchiveControls.tsx         # 布局、分类、搜索、分页控件
-   ├─ PostArchiveLayouts.tsx          # 编辑目录、系列书库、年代分栏
-   └─ postArchive.ts                  # URL 序列化、标签与归档分组纯逻辑
+└─ PostArchiveView.tsx                # 按需获取数据、状态提示和失败重试
+   └─ PostArchiveContent.tsx          # 列表内容和受控工具栏的 Portal
+      ├─ usePostArchiveNavigation.ts  # URL 订阅、视图状态和各列页码
+      ├─ PostArchiveControls.tsx      # 布局、分类、搜索和分页控件
+      ├─ PostArchiveLayouts.tsx       # 编辑目录、年代分栏
+      ├─ SeriesLibrary.tsx            # 系列书库
+      ├─ postArchive.ts               # URL 解析、序列化和归档分组
+      └─ postArchivePages.ts          # 当前布局的可见页和页码校正
 ```
 
 #### 必须保持的导航契约
@@ -326,9 +320,10 @@ post-view.astro
 6. `prefers-reduced-motion` 和缺少 Web Animations API 的环境必须能够无动画降级。
 7. 非文章路由不得绑定文章视图控件或写入 `data-post-view-mode`。
 
-这些契约由 `transitionCoordinator.test.ts` 和 `postViewModeController.test.ts` 通过 jsdom 驱动真实
-DOM、History API、sessionStorage 与 Astro 生命周期事件验证；路由、状态和转场注册表仍使用快速纯函数
-单测。
+`postHistory.ts` 写入历史时保留 Astro 的状态。视图、布局、翻页会新增条目，筛选和搜索替换当前条目。只有同一路径且仍在文章浏览页的历史遍历才复用 DOM。跨语言或从详情返回必须由 ClientRouter 交换文档，浏览器历史中的目标地址优先。文内返回按钮使用缓存的列表地址。
+
+本地翻页时各年份可以停在不同页，URL 只保存最后操作的分组。历史遍历或改动过滤范围时，从 URL 重建页码。延迟查询尚未生效时不校正 URL，避免旧结果清掉目标页。
+单元测试在 jsdom 中模拟生命周期，`scripts/browser-smoke.mjs` 用构建后的页面验证真实浏览器的地址、可见内容、焦点、滚动和请求。
 
 #### 何时重新评估完整 SPA 框架
 
@@ -347,13 +342,13 @@ DOM、History API、sessionStorage 与 Astro 生命周期事件验证；路由�
 
 ### 添加新的文章类型
 
-1. 在 Ghost 中创建新标签: `type-newtype`
-2. 在 `src/components/posts/view/cards/` 添加新卡片组件
-3. 在 `PostViewContainer.astro` 中添加类型判断
+1. 在 Ghost 中添加 `type-newtype`，使用现有适配器和标签注册表提供名称。
+2. 首页和精选卡片共用 `src/components/common/lib/postCardLabels.ts` 解析可见名称，分别在 `HomeShowcaseCard.astro` 和 `BaseCard.astro` 排版。
+3. 只有新类型具有独立布局或交互时才需要单独组件。一般类型无需在 `PostViewContainer.astro` 中增加分支。
 
 ### 添加新语言
 
-1. 在 `src/lib/i18n.ts` 的 `LOCALES` 数组添加语言代码
+1. 在 `src/lib/i18nCore.ts` 的 `LOCALES` 数组添加语言代码
 2. 在 `LOCALE_NAMES` 和 `LOCALE_HTML_LANG` 添加映射
 3. 在 `astro.config.mjs` 的 `i18n.locales` 添加语言
 4. 在 Ghost 中使用 `#lang-{newlocale}` 标签
@@ -379,8 +374,7 @@ DOM、History API、sessionStorage 与 Astro 生命周期事件验证；路由�
 - Astro 自动分割每个页面
 - React island 必须按可见性和断点选择 hydration 指令，隐藏或当前断点不可见的控件不得使用
   `client:load`
-- `PostArchiveView` 保持 SSR 输出，但仅在用户切到“全部”后通过 `client:visible` 下载和 hydration；
-  精选首屏不得预取归档交互包
+- `PostArchiveView` 静态输出加载提示，面板可见时由 `client:visible` 激活。直达“全部”时，在解析卡片前选择面板并预加载当前语言 JSON。精选保留低清图，允许空闲预热数据，首屏不执行归档交互包
 - Navbar、语言切换、移动 Dock、社交菜单和 RSS 选择器由 Astro 原生脚本渐进增强；静态信息页保持
   零 React island
 - 首页精选轮播由 Astro 直接输出卡片并使用原生控制器渐进增强；不得仅为滚动、箭头与 hover 状态
@@ -391,7 +385,7 @@ DOM、History API、sessionStorage 与 Astro 生命周期事件验证；路由�
 
 ### 字体加载
 
-- `BaseLayout.astro` 按 `locale` 只链接当前页面需要的 Noto Sans 字体样式
+- `BaseLayout.astro` 先应用主题。文章和隐私页只链接正文语种的 Noto Sans 样式，中日文预加载对应的一个拉丁分片。其他正式页沿用系统字体
 - 全局样式入口不得重新导入 SC、JP、Latin 三套完整 `@font-face`
 - 新增语言时同时补充 `BaseLayout` 的字体映射，并检查生成页面的 `data-solitude-font`
 
@@ -418,11 +412,15 @@ DOM、History API、sessionStorage 与 Astro 生命周期事件验证；路由�
 
 ## 🧪 测试策略
 
-| 测试类型   | 覆盖范围                                   | 命令                    |
-| ---------- | ------------------------------------------ | ----------------------- |
-| 单元测试   | 适配器、工具函数、i18n、路由与归档纯逻辑   | `pnpm test:unit`        |
-| 运行时契约 | DOM、History API、Astro 生命周期与状态恢复 | `pnpm test:run`         |
-| 集成测试   | Ghost API 调用、数据流                     | `pnpm test:integration` |
+| 测试类型   | 覆盖范围                                   | 命令                            |
+| ---------- | ------------------------------------------ | ------------------------------- |
+| 单元测试   | 适配器、工具函数、i18n、路由与归档纯逻辑   | `pnpm test:unit`                |
+| 运行时契约 | DOM、History API、Astro 生命周期与状态恢复 | `pnpm test:run`                 |
+| 样本构建   | 多语言链接、系列、旧地址、RSS、字体、图片  | `pnpm build:fixture --isolated` |
+| 静态预算   | JS、CSS、HTML、归档 JSON、头像和低清预览   | `pnpm perf:budget --isolated`   |
+| 浏览器     | Chromium 桌面和移动交互                    | `pnpm test:browser`             |
+| 冷启动对照 | 三轮限速移动样本，输出每次资源明细和中位数 | `pnpm perf:browser`             |
+| 集成测试   | Ghost API 调用、数据流                     | `pnpm test:integration`         |
 
 ### 测试文件命名
 

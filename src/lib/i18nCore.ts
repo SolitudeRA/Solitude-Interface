@@ -479,3 +479,12 @@ export function extractLocaleFromPost(post: PostIdentitySource): Locale | null {
 export function extractI18nKeyFromPost(post: PostIdentitySource): string | null {
     return extractI18nKeyFromPostSlug(post.slug) ?? extractI18nKey(post.tags);
 }
+
+/** A group tag without a language has always linked to the default-language route.
+ * Untagged standalone articles keep their language-neutral /posts/:id route. */
+export function resolvePostIdentity(post: PostIdentitySource) {
+    const identity = extractPostSlugIdentity(post.slug);
+    const locale = extractLocaleFromTags(post.tags) ?? identity?.locale ?? null;
+    const i18nKey = identity?.i18nKey ?? extractI18nKey(post.tags);
+    return i18nKey ? { i18nKey, locale: locale ?? DEFAULT_LOCALE } : { i18nKey: null, locale };
+}

@@ -1,16 +1,20 @@
 ---
 import Welcome from '@components/home/Welcome.astro';
 import PostsShowcase from '@components/home/PostsShowcase.astro';
+import { listLocalizedPosts } from '@api/ghost/posts';
 import type { FeaturedPost } from '@api/ghost/types';
-import type { Locale } from '@lib/i18n';
+import { filterPostsByLocale, type Locale } from '@lib/i18n';
 
 interface Props {
-    posts: FeaturedPost[];
+    /** Preview pages may provide their own collection. */
+    posts?: FeaturedPost[];
     locale: Locale;
 }
 
 const { posts, locale } = Astro.props;
-const featuredPosts = posts || [];
+const localizedPosts = posts
+    ? filterPostsByLocale(posts, locale)
+    : await listLocalizedPosts(locale);
 ---
 
 <div class="index-layout flex w-full flex-col">
@@ -18,7 +22,7 @@ const featuredPosts = posts || [];
     <div class="index-showcase-row flex items-end justify-start px-4 pb-4 md:pb-7 md:pl-7">
         <!-- 桌面端（大屏+鼠标）限制宽度，触摸设备满宽 -->
         <div class="posts-showcase-wrapper w-full">
-            <PostsShowcase featuredPosts={featuredPosts} locale={locale} />
+            <PostsShowcase localizedPosts={localizedPosts} locale={locale} />
         </div>
     </div>
 </div>

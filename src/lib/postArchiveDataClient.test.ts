@@ -29,6 +29,23 @@ describe('post archive data client', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('builds normalized keys once per archive and keeps keys from cached older payloads', async () => {
+        const post = { title: 'ＭＯＴＩＯＮ', excerpt: 'Test', post_series: 'UI' };
+        const payload = {
+            version: 1,
+            posts: [post, { ...post, search_key: 'existing' }],
+            facets: { categories: [], types: [] },
+            seriesMetadata: {},
+        };
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => payload }));
+        const result = await loadPostArchiveData('/zh/post-archive.keys.json');
+        expect(result.posts.map((entry) => entry.search_key)).toEqual([
+            'motion test ui',
+            'existing',
+        ]);
+        expect(await loadPostArchiveData('/zh/post-archive.keys.json')).toBe(result);
+    });
+
     it('drops a failed request so the visible retry can fetch again', async () => {
         const payload = {
             version: 1 as const,

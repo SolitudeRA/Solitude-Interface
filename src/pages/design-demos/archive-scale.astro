@@ -4,12 +4,9 @@ import DockNav from '@components/layout/dock/DockNav.astro';
 import DockSocial from '@components/layout/dock/DockSocial.astro';
 import SiteNavbar from '@components/layout/navbar/SiteNavbar.astro';
 import PageStage from '@components/layout/PageStage.astro';
-import PostArchiveNavbar from '@components/posts/view/PostArchiveNavbar';
-import PostArchiveSearch from '@components/posts/view/PostArchiveSearch';
 import PostArchiveView from '@components/posts/view/PostArchiveView';
 import BaseLayout from '@layouts/base/BaseLayout.astro';
 import { parseArchiveParams, type PostArchiveItem } from '@lib/postArchive';
-import { extractFacets } from '@lib/postBrowse';
 
 const SERIES_COUNT = 12;
 const YEAR_COUNT = 8;
@@ -50,7 +47,6 @@ const posts: PostArchiveItem[] = Array.from({ length: POST_COUNT }, (_, index) =
 });
 
 const initialState = parseArchiveParams(Astro.url.searchParams);
-const facets = extractFacets(posts);
 const demoUrl = `${Astro.url.pathname}?view=list`;
 ---
 
@@ -70,18 +66,14 @@ const demoUrl = `${Astro.url.pathname}?view=list`;
         homeUrl={demoUrl}
         hideTitleOnMobile={true}
     >
-        <div slot="utility-secondary" data-post-view-secondary class="w-max max-w-full">
-            <PostArchiveNavbar
-                client:load
-                locale="zh"
-                categories={facets.categories}
-                initialLayout={initialState.layout}
-                initialCategory={initialState.filters.category}
-            />
+        <div
+            slot="utility-secondary"
+            id="post-archive-header-host"
+            data-post-view-secondary
+            class="w-max max-w-full"
+        >
         </div>
-        <div slot="utility-end" class="contents">
-            <PostArchiveSearch client:load locale="zh" initialQuery={initialState.filters.query} />
-        </div>
+        <div slot="utility-end" id="post-archive-search-host" class="contents"></div>
     </SiteNavbar>
 
     <PageStage variant="posts">

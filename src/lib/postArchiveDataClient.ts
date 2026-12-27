@@ -1,3 +1,4 @@
+import { buildPostSearchKey } from './postBrowse';
 import type { PostArchivePayload } from './postArchive';
 
 const requests = new Map<string, Promise<PostArchivePayload>>();
@@ -30,6 +31,9 @@ export function loadPostArchiveData(url: string): Promise<PostArchivePayload> {
             if (!isPostArchivePayload(payload)) {
                 throw new Error('Archive data response has an invalid shape');
             }
+            // This is the shared response owned by this request. Build the search index
+            // once per locale, retaining compatibility with previously generated JSON.
+            for (const post of payload.posts) post.search_key ??= buildPostSearchKey(post);
             return payload;
         })
         .catch((error: unknown) => {

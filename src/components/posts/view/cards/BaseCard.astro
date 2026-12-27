@@ -1,19 +1,17 @@
 ---
 import type { Post } from '@api/ghost/types';
 import { DEFAULT_LOCALE, type Locale } from '@lib/i18n';
+import { getPostCardLabels, isVisibleTag } from '@components/common/lib/postCardLabels';
 import ResponsiveImage from '@components/common/ResponsiveImage.astro';
 import '@styles/modules/media-card-protocol.css';
 
 interface Props {
     post: Post;
-    /** Kept for the typed media-card wrappers; the visual type label comes from Ghost tags. */
-    typeIcon?: string;
     locale?: Locale;
-    className?: string;
     priority?: boolean;
 }
 
-const { post, locale = DEFAULT_LOCALE, className = '', priority = false } = Astro.props;
+const { post, locale = DEFAULT_LOCALE, priority = false } = Astro.props;
 
 const featureImageUrl = post.feature_image?.toString() ?? '';
 const hasFeatureImage = featureImageUrl.length > 0;
@@ -23,17 +21,6 @@ const PREVIEW_LIMITS: Record<Locale, number> = {
     ja: 145,
     en: 265,
 };
-
-function isVisibleTag(value: string | null | undefined): value is string {
-    return Boolean(value && value.trim() && value.trim().toLowerCase() !== 'default');
-}
-
-function titleCaseTag(value: string): string {
-    return value
-        .trim()
-        .replace(/[-_]+/g, ' ')
-        .replace(/\b[a-z]/g, (char) => char.toUpperCase());
-}
 
 function truncatePreview(value: string | null | undefined, maxLength: number): string {
     const normalized = (value ?? '').trim().replace(/\s+/g, ' ');
@@ -67,18 +54,7 @@ function getTitleDensity(
 }
 
 const previewText = truncatePreview(post.excerpt, PREVIEW_LIMITS[locale]);
-const publishedDate = post.published_at?.split('T')[0] ?? '';
-
-const typeLabel = isVisibleTag(post.post_type_label)
-    ? post.post_type_label.trim()
-    : isVisibleTag(post.post_type)
-      ? titleCaseTag(post.post_type)
-      : '';
-const categoryLabel = isVisibleTag(post.post_category_label)
-    ? post.post_category_label.trim()
-    : isVisibleTag(post.post_category)
-      ? titleCaseTag(post.post_category)
-      : '';
+const { typeLabel, categoryLabel, publishedDate } = getPostCardLabels(post);
 const seriesLabel = isVisibleTag(post.post_series_label)
     ? post.post_series_label.trim()
     : isVisibleTag(post.post_series)
@@ -89,11 +65,7 @@ const titleDensity = getTitleDensity(post.title, locale);
 const generalTags = (post.post_general_tags ?? []).filter(isVisibleTag);
 ---
 
-<div
-    class:list={['base-card', className]}
-    data-title-density={titleDensity}
-    data-card-locale={locale}
->
+<div class="base-card" data-title-density={titleDensity} data-card-locale={locale}>
     {
         hasFeatureImage ? (
             <ResponsiveImage
@@ -104,6 +76,7 @@ const generalTags = (post.post_general_tags ?? []).filter(isVisibleTag);
                 quality={82}
                 priority={priority}
                 eagerLow
+                lazyWhenHidden
                 progressive
                 className="base-card-media base-card-image"
                 data-post-transition-media

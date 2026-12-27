@@ -4,7 +4,7 @@ import DockSocial from '@components/layout/dock/DockSocial.astro';
 import Dock from '@components/layout/dock/Dock.astro';
 import PostViewContainer from '@components/posts/view/PostViewContainer.astro';
 import PostArchiveView from '@components/posts/view/PostArchiveView';
-import { listAllPosts } from '@api/ghost/posts';
+import { listLocalizedPosts } from '@api/ghost/posts';
 import { initializeSiteData } from '@api/ghost/settings';
 import BaseLayout from '@layouts/base/BaseLayout.astro';
 import SiteNavbar from '@components/layout/navbar/SiteNavbar.astro';
@@ -15,7 +15,6 @@ import {
     isLocale,
     LOCALE_HTML_LANG,
     generateAlternateLinks,
-    filterPostsByLocale,
     getUIText,
 } from '@lib/i18n';
 import { env } from '@api/config/env';
@@ -40,15 +39,10 @@ const htmlLang = LOCALE_HTML_LANG[locale];
 
 const { siteTitle, siteDescription, logoUrl, coverImageUrl } = await initializeSiteData();
 
-// 获取完整候选集后再按语言和 i18n key 去重
-const allPosts = await listAllPosts();
-// 按语言过滤：优先显示当前语言，如果没有则显示其他语言版本
-const localizedPosts = filterPostsByLocale(allPosts, locale);
-// 提取文章对象（已按发布日期排序）
-const posts = localizedPosts.map((item) => item.post);
+const posts = await listLocalizedPosts(locale);
 
 // 画廊：精选/最近 N 篇（已按日期排序，slice 即最近）
-const featuredPosts = posts.slice(0, FEATURED_COUNT);
+const featuredPosts = posts.slice(0, FEATURED_COUNT).map(({ post }) => post);
 const initialPostViewMode = Astro.url.searchParams.get('view') === 'list' ? 'list' : 'gallery';
 const isInitialList = initialPostViewMode === 'list';
 const archiveDataUrl = `/${locale}/post-archive.json`;
@@ -138,6 +132,30 @@ const canonicalUrl = `${env.site.url}/${locale}/post-view`;
             data-view-section="gallery"
             hidden={isInitialList}
         >
+            {
+                /* Static HTML serves both modes. Select the panel before the parser reaches card images. */
+            }
+            <script is:inline data-archive-url={archiveDataUrl}>
+                if (
+                    document.readyState === 'loading' &&
+                    new URLSearchParams(location.search).get('view') === 'list'
+                ) {
+                    document.documentElement.dataset.postViewMode = 'list';
+                    document.currentScript.parentElement.hidden = true;
+                    for (const tab of document.querySelectorAll('[data-view-toggle]')) {
+                        const selected = tab.dataset.viewToggle === 'list';
+                        tab.dataset.active = String(selected);
+                        tab.setAttribute('aria-selected', String(selected));
+                        tab.tabIndex = selected ? 0 : -1;
+                    }
+                    const preload = document.createElement('link');
+                    preload.rel = 'preload';
+                    preload.as = 'fetch';
+                    preload.crossOrigin = 'anonymous';
+                    preload.href = document.currentScript.dataset.archiveUrl;
+                    document.head.append(preload);
+                }
+            </script>
             <PostViewContainer posts={featuredPosts} locale={locale} viewAllLabel={viewAllLabel} />
         </div>
 
@@ -150,6 +168,17 @@ const canonicalUrl = `${env.site.url}/${locale}/post-view`;
             data-post-archive-source={archiveDataUrl}
             hidden={!isInitialList}
         >
+            <script is:inline>
+                if (document.documentElement.dataset.postViewMode === 'list') {
+                    document.currentScript.parentElement.hidden = false;
+                } else {
+                    for (const image of document.querySelectorAll(
+                        '[data-view-section="gallery"] [data-progressive-low][src]'
+                    )) {
+                        image.loading = 'eager';
+                    }
+                }
+            </script>
             <PostArchiveView client:visible dataUrl={archiveDataUrl} locale={locale} />
         </div>
     </PageStage>

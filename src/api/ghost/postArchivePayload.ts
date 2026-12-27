@@ -1,30 +1,39 @@
 import { getImage } from 'astro:assets';
-import { listAllPosts } from '@api/ghost/posts';
+import { listLocalizedPosts } from '@api/ghost/posts';
 import { getTagRegistry } from '@api/ghost/tagRegistry';
+import { createRemoteImageWidthPlan } from '@lib/responsiveImageWidths';
 import { getRemoteImageDimensions } from '@lib/remoteImageDimensions';
-import { buildPostSearchKey, extractFacets } from '@lib/postBrowse';
+import { extractFacets } from '@lib/postBrowse';
 import type {
     ArchiveSeriesMetadataMap,
     PostArchiveItem,
     PostArchivePayload,
 } from '@lib/postArchive';
-import { filterPostsByLocale, type Locale } from '@lib/i18n';
+import type { Locale } from '@lib/i18n';
 import { getTagDescription, getTagLabel } from '@lib/tagRegistry';
 
 const ARCHIVE_IMAGE_WIDTHS = [320, 480, 640, 960] as const;
 
-function getArchiveImageWidths(sourceWidth: number): number[] {
-    const widths: number[] = ARCHIVE_IMAGE_WIDTHS.filter((width) => width <= sourceWidth);
-    if (widths.length === 0) return [sourceWidth];
-    if (widths.at(-1) !== sourceWidth && sourceWidth < ARCHIVE_IMAGE_WIDTHS.at(-1)!) {
-        widths.push(sourceWidth);
-    }
-    return widths;
+const MAX_ARCHIVE_IMAGE_WIDTH = Math.max(...ARCHIVE_IMAGE_WIDTHS);
+
+async function getArchiveImage(src: string | null) {
+    if (!src) return null;
+    const dimensions = await getRemoteImageDimensions(src);
+    if (!dimensions) return null;
+    // Avoid a separate full-resolution fallback. Keep the original size for smaller sources.
+    const width = Math.min(dimensions.width, MAX_ARCHIVE_IMAGE_WIDTH);
+    return getImage({
+        src,
+        width,
+        height: Math.max(1, Math.round((width * dimensions.height) / dimensions.width)),
+        widths: createRemoteImageWidthPlan(ARCHIVE_IMAGE_WIDTHS, width).high,
+        format: 'webp',
+        quality: 74,
+    });
 }
 
 export async function buildPostArchivePayload(locale: Locale): Promise<PostArchivePayload> {
-    const allPosts = await listAllPosts();
-    const posts = filterPostsByLocale(allPosts, locale).map((item) => item.post);
+    const posts = (await listLocalizedPosts(locale)).map((item) => item.post);
     const tagRegistry = await getTagRegistry();
     const seriesMetadata: ArchiveSeriesMetadataMap = {};
 
@@ -47,21 +56,8 @@ export async function buildPostArchivePayload(locale: Locale): Promise<PostArchi
     const archivePosts: PostArchiveItem[] = await Promise.all(
         posts.map(async (post) => {
             const featureImageUrl = post.feature_image?.toString() ?? null;
-            const featureImageDimensions = featureImageUrl
-                ? await getRemoteImageDimensions(featureImageUrl)
-                : null;
-            const featureImage =
-                featureImageUrl && featureImageDimensions
-                    ? await getImage({
-                          src: featureImageUrl,
-                          width: featureImageDimensions.width,
-                          height: featureImageDimensions.height,
-                          widths: getArchiveImageWidths(featureImageDimensions.width),
-                          format: 'webp',
-                          quality: 74,
-                      })
-                    : null;
-            const item: PostArchiveItem = {
+            const featureImage = await getArchiveImage(featureImageUrl);
+            return {
                 id: post.id,
                 title: post.title,
                 excerpt: post.excerpt,
@@ -86,8 +82,6 @@ export async function buildPostArchivePayload(locale: Locale): Promise<PostArchi
                     ? { post_category_label: post.post_category_label }
                     : {}),
             };
-            item.search_key = buildPostSearchKey(item);
-            return item;
         })
     );
 

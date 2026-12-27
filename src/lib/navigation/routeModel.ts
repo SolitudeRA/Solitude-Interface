@@ -19,8 +19,9 @@ export function buildPostViewPath(url: URL, view: PostViewMode): string {
     if (view === 'list') params.set('view', 'list');
     else params.delete('view');
 
-    const query = params.toString();
-    return query ? `${url.pathname}?${query}` : url.pathname;
+    const destination = new URL(url);
+    destination.search = params.toString();
+    return toPathWithSearchAndHash(destination);
 }
 
 export function toPathWithSearchAndHash(url: URL): string {

@@ -19,7 +19,7 @@ export default defineConfig({
         globals: true,
         environment: 'node',
         setupFiles: ['./src/api/__tests__/setup.integration.ts'],
-        include: ['**/*.integration.test.ts'],
+        include: ['src/**/*.integration.test.ts'],
         testTimeout: 20000,
     },
 });

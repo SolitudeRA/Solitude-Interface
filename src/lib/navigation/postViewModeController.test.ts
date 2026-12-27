@@ -56,6 +56,38 @@ beforeEach(() => {
 });
 
 describe('post view mode controller lifecycle', () => {
+    it('warms all low previews only after opening the gallery', () => {
+        setPath('/zh/post-view?view=list');
+        const gallery = document.querySelector<HTMLElement>('[data-view-section="gallery"]')!;
+        gallery.innerHTML =
+            '<img data-progressive-low src="/low.webp" loading="lazy"><img data-progressive-high loading="lazy">';
+        const image = gallery.querySelector<HTMLImageElement>('[data-progressive-low]')!;
+        dispatchPageLoad();
+        expect(image.getAttribute('loading')).toBe('lazy');
+        document.querySelector<HTMLButtonElement>('[data-view-toggle="gallery"]')!.click();
+        expect(image.loading).toBe('eager');
+        expect(gallery.querySelector('[data-progressive-high]')!.getAttribute('loading')).toBe(
+            'lazy'
+        );
+    });
+
+    it('keeps Astro history and the anchor when switching view', () => {
+        const state = { index: 4, scrollX: 0, scrollY: 12, extra: 'preserved' };
+        window.history.replaceState(state, '', '/zh/post-view?campaign=a#selected');
+        dispatchPageLoad();
+        document.querySelector<HTMLButtonElement>('[data-view-toggle="list"]')!.click();
+        expect(history.state).toEqual(state);
+        expect(location.search).toBe('?campaign=a&view=list');
+        expect(location.hash).toBe('#selected');
+    });
+
+    it('ignores a list destination while the outgoing article still owns the DOM', () => {
+        document.body.innerHTML = '<main data-page-stage="article"></main>';
+        setPath('/zh/post-view?view=list');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        expect(document.documentElement.dataset.postViewMode).toBeUndefined();
+    });
+
     it('hydrates the selected mode from the URL and updates accessibility state', () => {
         setPath('/zh/post-view?view=list');
 

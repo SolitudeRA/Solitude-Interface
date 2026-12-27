@@ -1,0 +1,54 @@
+---
+import type { ComponentProps } from 'astro/types';
+import { initializeSiteData } from '@api/ghost/settings';
+import { env } from '@api/config/env';
+import SiteNavbar from '@components/layout/navbar/SiteNavbar.astro';
+import SiteDock from '@components/layout/dock/SiteDock.astro';
+import PageHero from '@components/layout/PageHero.astro';
+import PageStage from '@components/layout/PageStage.astro';
+import { LOCALES, LOCALE_HTML_LANG, generateAlternateLinks, type Locale } from '@lib/i18n';
+import BaseLayout from './base/BaseLayout.astro';
+
+interface Props {
+    locale: Locale;
+    page: 'about' | 'contact' | 'privacy-policy';
+    hero: Omit<ComponentProps<typeof PageHero>, 'backgroundImage' | 'badgeIcon'>;
+    fontProfile?: 'system' | 'noto';
+}
+
+const { locale, page, hero, fontProfile = 'system' } = Astro.props;
+const { siteTitle, siteDescription, logoUrl, coverImageUrl } = await initializeSiteData();
+const alternateLinks = generateAlternateLinks(env.site.url, `/${page}`, LOCALES);
+const canonicalUrl = `${env.site.url}/${locale}/${page}`;
+const transitionKey = page === 'privacy-policy' ? 'privacy' : page;
+---
+
+<BaseLayout
+    siteTitle={siteTitle}
+    pageTitle={hero.title}
+    coverImageUrl={coverImageUrl}
+    lang={LOCALE_HTML_LANG[locale]}
+    locale={locale}
+    fontProfile={fontProfile}
+    canonicalUrl={canonicalUrl}
+    alternateLinks={alternateLinks}
+>
+    <SiteNavbar
+        logoUrl={logoUrl}
+        siteTitle={siteTitle}
+        siteSubTitle={siteDescription}
+        homeUrl={`/${locale}`}
+        isFixed={true}
+    />
+    <PageStage variant="content" transitionKey={transitionKey}>
+        <PageHero
+            {...hero}
+            backgroundImage={coverImageUrl?.toString()}
+            badgeIcon={Astro.slots.has('badge-icon')}
+        >
+            <slot name="badge-icon" slot="badge-icon" />
+        </PageHero>
+        <slot />
+    </PageStage>
+    <SiteDock isFixed={true} layout="home" lang={locale} />
+</BaseLayout>

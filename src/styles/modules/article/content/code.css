@@ -13,6 +13,11 @@
         color: var(--article-content-code);
     }
 
+    /* Long inline identifiers must not widen the page. Block wrapping is user-controlled. */
+    .solitude-article-content code:not(pre code) {
+        overflow-wrap: anywhere;
+    }
+
     /* 代码块 */
     .solitude-article-content pre {
         margin: 1rem 0;

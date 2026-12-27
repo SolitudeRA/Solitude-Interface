@@ -1,24 +1,10 @@
 ---
-import { initializeSiteData } from '@api/ghost/settings';
-import BaseLayout from '@layouts/base/BaseLayout.astro';
-import SiteNavbar from '@components/layout/navbar/SiteNavbar.astro';
-import SiteDock from '@components/layout/dock/SiteDock.astro';
-import PageHero from '@components/layout/PageHero.astro';
-import PageStage from '@components/layout/PageStage.astro';
+import ContentPageLayout from '@layouts/ContentPageLayout.astro';
 import PolicyContent from '@components/pages/privacy-policy/PolicyContent.astro';
-import {
-    LOCALES,
-    type Locale,
-    isLocale,
-    LOCALE_HTML_LANG,
-    generateAlternateLinks,
-} from '@lib/i18n';
-import { env } from '@api/config/env';
+import { LOCALES, isLocale } from '@lib/i18n';
 
-export async function getStaticPaths() {
-    return LOCALES.map((lang) => ({
-        params: { lang },
-    }));
+export function getStaticPaths() {
+    return LOCALES.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;
@@ -27,12 +13,7 @@ if (!isLocale(lang)) {
     return Astro.redirect('/zh/privacy-policy');
 }
 
-const locale = lang as Locale;
-const htmlLang = LOCALE_HTML_LANG[locale];
-
-const { siteTitle, siteDescription, logoUrl, coverImageUrl } = await initializeSiteData();
-
-// 多语言文本
+const locale = lang;
 const i18n = {
     zh: {
         title: '隐私政策',
@@ -52,48 +33,22 @@ const i18n = {
 };
 
 const t = i18n[locale];
-
-// 生成 hreflang 链接
-const alternateLinks = generateAlternateLinks(env.site.url, '/privacy-policy', LOCALES);
-const canonicalUrl = `${env.site.url}/${locale}/privacy-policy`;
 ---
 
-<BaseLayout
-    siteTitle={siteTitle}
-    pageTitle={t.title}
-    coverImageUrl={coverImageUrl}
-    lang={htmlLang}
+<ContentPageLayout
     locale={locale}
+    page="privacy-policy"
     fontProfile="noto"
-    canonicalUrl={canonicalUrl}
-    alternateLinks={alternateLinks}
+    hero={{ title: t.title, badgeText: t.badge, date: t.date }}
 >
-    <SiteNavbar
-        logoUrl={logoUrl}
-        siteTitle={siteTitle}
-        siteSubTitle={siteDescription}
-        homeUrl={`/${locale}`}
-        isFixed={true}
-    />
-
-    <PageStage variant="content" transitionKey="privacy">
-        <PageHero
-            title={t.title}
-            backgroundImage={coverImageUrl?.toString()}
-            badgeText={t.badge}
-            date={t.date}
-        />
-
-        <div class="privacy-policy-page min-h-screen">
-            <div
-                class="policy-content-wrapper 3xl:max-w-[64rem] mx-auto max-w-4xl px-5 sm:px-8 lg:px-12"
-            >
-                <PolicyContent locale={locale} />
-            </div>
+    <div class="privacy-policy-page min-h-screen">
+        <div
+            class="policy-content-wrapper 3xl:max-w-[64rem] mx-auto max-w-4xl px-5 sm:px-8 lg:px-12"
+        >
+            <PolicyContent locale={locale} />
         </div>
-    </PageStage>
-    <SiteDock isFixed={true} layout="home" lang={locale} />
-</BaseLayout>
+    </div>
+</ContentPageLayout>
 
 <style>
     .privacy-policy-page {

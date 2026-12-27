@@ -3,8 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import PostArchiveNavbar from './PostArchiveNavbar';
-import PostArchiveSearch from './PostArchiveSearch';
+import PostArchiveView from './PostArchiveView';
 
 let root: Root;
 
@@ -30,7 +29,8 @@ beforeEach(() => {
         '',
         '/zh/post-view?view=list&archive=years&category=tech&q=server'
     );
-    document.body.innerHTML = '<div id="archive-chrome-root"></div>';
+    document.body.innerHTML =
+        '<div id="post-archive-header-host"></div><div id="post-archive-search-host"></div><div id="archive-chrome-root"></div>';
     root = createRoot(document.getElementById('archive-chrome-root')!);
 });
 
@@ -43,14 +43,11 @@ describe('post archive URL hydration', () => {
     it('synchronizes static navbar and search props with the live deep link on mount', async () => {
         await act(async () => {
             root.render(
-                <>
-                    <PostArchiveNavbar
-                        locale="zh"
-                        categories={[{ slug: 'tech', label: '技术', count: 8 }]}
-                        initialLayout="ledger"
-                    />
-                    <PostArchiveSearch locale="zh" />
-                </>
+                <PostArchiveView
+                    locale="zh"
+                    posts={[]}
+                    facets={{ categories: [{ slug: 'tech', label: '技术', count: 8 }], types: [] }}
+                />
             );
         });
 
@@ -90,9 +87,45 @@ describe('post archive URL hydration', () => {
         );
     });
 
+    it('writes one history entry per layout and replaces it on category changes', async () => {
+        window.history.replaceState(
+            { index: 4 },
+            '',
+            '/zh/post-view?view=list&archive=years&q=server#results'
+        );
+        const start = window.history.length;
+        await act(async () =>
+            root.render(
+                <PostArchiveView
+                    locale="zh"
+                    posts={[]}
+                    facets={{ categories: [{ slug: 'tech', label: '技术', count: 8 }], types: [] }}
+                />
+            )
+        );
+        await act(async () =>
+            document
+                .querySelector<HTMLButtonElement>('[data-archive-layout-button="series"]')!
+                .click()
+        );
+        expect(window.history.length).toBe(start + 1);
+        const category = Array.from(
+            document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+        ).find((button) => button.textContent?.trim() === '技术')!;
+        await act(async () => category.click());
+        expect(new URLSearchParams(location.search).get('category')).toBe('tech');
+        expect(category.getAttribute('aria-pressed')).toBe('true');
+        await act(async () => category.click());
+        expect(new URLSearchParams(location.search).has('category')).toBe(false);
+        expect(window.history.length).toBe(start + 1);
+        expect(window.history.state).toEqual({ index: 4 });
+        expect(location.hash).toBe('#results');
+        expect(new URLSearchParams(location.search).get('q')).toBe('server');
+    });
+
     it('keeps the input and URL synchronized without losing the latest query', async () => {
         await act(async () => {
-            root.render(<PostArchiveSearch locale="zh" />);
+            root.render(<PostArchiveView locale="zh" posts={[]} />);
         });
         await act(async () => {
             document.querySelector<HTMLButtonElement>('[data-archive-search-button]')?.click();

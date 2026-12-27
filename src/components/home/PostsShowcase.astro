@@ -2,7 +2,7 @@
 import type { FeaturedPost } from '@api/ghost/types';
 import PostsShowcaseCarousel from './PostsShowcaseCarousel.astro';
 import {
-    filterPostsByLocale,
+    type LocalizedPost,
     type Locale,
     DEFAULT_LOCALE,
     buildLocalePath,
@@ -12,7 +12,7 @@ import {
 const MAX_POSTS = 8;
 
 interface Props {
-    featuredPosts: FeaturedPost[];
+    localizedPosts: readonly LocalizedPost<FeaturedPost>[];
     /**
      * 当前语言
      */
@@ -28,32 +28,11 @@ interface Props {
     className?: string;
 }
 
-const { featuredPosts, locale = DEFAULT_LOCALE, isLoading = false, className = '' } = Astro.props;
+const { localizedPosts, locale = DEFAULT_LOCALE, isLoading = false, className = '' } = Astro.props;
 
-// 按语言过滤文章：优先显示当前语言，如果没有则显示其他语言版本
-const localizedPosts = filterPostsByLocale(featuredPosts || [], locale);
-// 提取文章对象（已按发布日期排序）
-const filteredPosts = localizedPosts.map((item) => item.post);
-// 限制文章数量为最多8个
-const limitedPosts = filteredPosts.slice(0, MAX_POSTS);
-// 只把卡片实际需要的字段传给岛屿，避免把完整文章正文(html/excerpt 等)序列化进首页水合载荷
-const carouselPosts: FeaturedPost[] = limitedPosts.map((post) => ({
-    id: post.id,
-    title: post.title,
-    url: post.url,
-    feature_image: post.feature_image,
-    published_at: post.published_at,
-    post_type: post.post_type,
-    post_category: post.post_category,
-    post_series: post.post_series,
-    // 可选字段仅在存在时包含（exactOptionalPropertyTypes）
-    ...(post.post_type_label !== undefined && { post_type_label: post.post_type_label }),
-    ...(post.post_category_label !== undefined && {
-        post_category_label: post.post_category_label,
-    }),
-}));
-// 判断是否有更多文章
-const hasMorePosts = filteredPosts.length > MAX_POSTS;
+// The carousel is rendered by Astro. Only the first eight localized posts need card markup.
+const carouselPosts = localizedPosts.slice(0, MAX_POSTS).map(({ post }) => post);
+const hasMorePosts = localizedPosts.length > MAX_POSTS;
 // 构建多语言文章列表页 URL
 const postsPageUrl = buildLocalePath(locale, 'post-view');
 const noPostsText = getUIText('home', 'noPosts', locale);
@@ -72,7 +51,7 @@ const noPostsText = getUIText('home', 'noPosts', locale);
                     ))}
                 </div>
             </div>
-        ) : limitedPosts.length > 0 ? (
+        ) : carouselPosts.length > 0 ? (
             <PostsShowcaseCarousel
                 posts={carouselPosts}
                 postsPageUrl={postsPageUrl}
